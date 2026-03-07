@@ -28,6 +28,7 @@ export const grades = pgTable("grades", {
   value: integer("value").notNull(), // 2 to 6
   type: text("type").notNull(), // Текуща, Срочна, Годишна
   evaluationType: text("evaluation_type").notNull(), // Контролно, Устно изпитване, Домашно, Проект и др.
+  comment: text("comment"), // Коментар към оценката
   date: timestamp("date").defaultNow(),
 });
 

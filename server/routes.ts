@@ -5,56 +5,22 @@ import { api } from "@shared/routes";
 import { z } from "zod";
 
 async function seedDatabase() {
-  const existingClasses = await storage.getClasses();
-  if (existingClasses.length === 0) {
+  const existingSubjects = await storage.getSubjects();
+  if (existingSubjects.length === 0) {
     const [db] = await Promise.all([
       import('./db').then(m => m.db)
     ]);
-    const { classes, students, subjects, grades, absences, remarks } = await import('@shared/schema');
+    const { subjects } = await import('@shared/schema');
     
-    // Insert classes
-    const insertedClasses = await db.insert(classes).values([
-      { name: "10 А" },
-      { name: "10 Б" }
-    ]).returning();
-
-    // Insert subjects
-    const insertedSubjects = await db.insert(subjects).values([
+    // Вкарваме само основните предмети за улеснение, без класове и ученици
+    await db.insert(subjects).values([
       { name: "Български език и литература" },
       { name: "Математика" },
       { name: "Английски език" },
       { name: "История и цивилизации" },
       { name: "География и икономика" },
       { name: "Информатика" }
-    ]).returning();
-
-    // Insert students
-    if (insertedClasses.length > 0) {
-      const insertedStudents = await db.insert(students).values([
-        { firstName: "Иван", lastName: "Иванов", number: 12, classId: insertedClasses[0].id, isSen: false },
-        { firstName: "Мария", lastName: "Петрова", number: 15, classId: insertedClasses[0].id, isSen: true },
-        { firstName: "Георги", lastName: "Георгиев", number: 5, classId: insertedClasses[0].id, isSen: false },
-        { firstName: "Елена", lastName: "Стоянова", number: 8, classId: insertedClasses[1].id, isSen: false }
-      ]).returning();
-
-      // Insert some example grades, absences and remarks
-      if (insertedStudents.length > 0 && insertedSubjects.length > 0) {
-        await db.insert(grades).values([
-          { studentId: insertedStudents[0].id, subjectId: insertedSubjects[0].id, value: 5, type: "Текуща", evaluationType: "Контролно" },
-          { studentId: insertedStudents[0].id, subjectId: insertedSubjects[1].id, value: 6, type: "Текуща", evaluationType: "Устно изпитване" },
-          { studentId: insertedStudents[1].id, subjectId: insertedSubjects[2].id, value: 4, type: "Текуща", evaluationType: "Домашно" }
-        ]);
-
-        await db.insert(absences).values([
-          { studentId: insertedStudents[0].id, subjectId: insertedSubjects[1].id, value: "1", isExcused: false },
-          { studentId: insertedStudents[2].id, subjectId: insertedSubjects[0].id, value: "1/3", isExcused: true }
-        ]);
-
-        await db.insert(remarks).values([
-          { studentId: insertedStudents[0].id, subjectId: insertedSubjects[1].id, content: "Без домашно" }
-        ]);
-      }
-    }
+    ]);
   }
 }
 
