@@ -1,18 +1,73 @@
-import { sql } from "drizzle-orm";
-import { pgTable, text, varchar } from "drizzle-orm/pg-core";
+import { pgTable, text, serial, integer, boolean, timestamp } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
-export const users = pgTable("users", {
-  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-  username: text("username").notNull().unique(),
-  password: text("password").notNull(),
+export const students = pgTable("students", {
+  id: serial("id").primaryKey(),
+  firstName: text("first_name").notNull(),
+  lastName: text("last_name").notNull(),
+  number: integer("number").notNull(),
+  className: text("class_name").notNull(),
 });
 
-export const insertUserSchema = createInsertSchema(users).pick({
-  username: true,
-  password: true,
+export const subjects = pgTable("subjects", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull(),
 });
 
-export type InsertUser = z.infer<typeof insertUserSchema>;
-export type User = typeof users.$inferSelect;
+export const grades = pgTable("grades", {
+  id: serial("id").primaryKey(),
+  studentId: integer("student_id").notNull(),
+  subjectId: integer("subject_id").notNull(),
+  value: integer("value").notNull(), // 2 to 6
+  type: text("type").notNull(), // Текуща, Срочна, Годишна
+  date: timestamp("date").defaultNow(),
+});
+
+export const absences = pgTable("absences", {
+  id: serial("id").primaryKey(),
+  studentId: integer("student_id").notNull(),
+  subjectId: integer("subject_id").notNull(),
+  value: text("value").notNull(), // "1", "1/3", "1/2"
+  isExcused: boolean("is_excused").default(false),
+  date: timestamp("date").defaultNow(),
+});
+
+export const remarks = pgTable("remarks", {
+  id: serial("id").primaryKey(),
+  studentId: integer("student_id").notNull(),
+  subjectId: integer("subject_id").notNull(),
+  content: text("content").notNull(),
+  date: timestamp("date").defaultNow(),
+});
+
+export const tests = pgTable("tests", {
+  id: serial("id").primaryKey(),
+  subjectId: integer("subject_id").notNull(),
+  title: text("title").notNull(),
+  date: timestamp("date").notNull(),
+});
+
+export const insertStudentSchema = createInsertSchema(students).omit({ id: true });
+export const insertSubjectSchema = createInsertSchema(subjects).omit({ id: true });
+export const insertGradeSchema = createInsertSchema(grades).omit({ id: true, date: true });
+export const insertAbsenceSchema = createInsertSchema(absences).omit({ id: true, date: true });
+export const insertRemarkSchema = createInsertSchema(remarks).omit({ id: true, date: true });
+// coerce string to date for tests
+export const insertTestSchema = createInsertSchema(tests).omit({ id: true }).extend({
+  date: z.coerce.date()
+});
+
+export type Student = typeof students.$inferSelect;
+export type Subject = typeof subjects.$inferSelect;
+export type Grade = typeof grades.$inferSelect;
+export type Absence = typeof absences.$inferSelect;
+export type Remark = typeof remarks.$inferSelect;
+export type Test = typeof tests.$inferSelect;
+
+export type InsertStudent = z.infer<typeof insertStudentSchema>;
+export type InsertSubject = z.infer<typeof insertSubjectSchema>;
+export type InsertGrade = z.infer<typeof insertGradeSchema>;
+export type InsertAbsence = z.infer<typeof insertAbsenceSchema>;
+export type InsertRemark = z.infer<typeof insertRemarkSchema>;
+export type InsertTest = z.infer<typeof insertTestSchema>;
