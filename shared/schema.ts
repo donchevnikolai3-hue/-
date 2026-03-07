@@ -2,12 +2,18 @@ import { pgTable, text, serial, integer, boolean, timestamp } from "drizzle-orm/
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
+export const classes = pgTable("classes", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull(),
+});
+
 export const students = pgTable("students", {
   id: serial("id").primaryKey(),
   firstName: text("first_name").notNull(),
   lastName: text("last_name").notNull(),
   number: integer("number").notNull(),
-  className: text("class_name").notNull(),
+  classId: integer("class_id").notNull(),
+  isSen: boolean("is_sen").default(false),
 });
 
 export const subjects = pgTable("subjects", {
@@ -21,6 +27,7 @@ export const grades = pgTable("grades", {
   subjectId: integer("subject_id").notNull(),
   value: integer("value").notNull(), // 2 to 6
   type: text("type").notNull(), // Текуща, Срочна, Годишна
+  evaluationType: text("evaluation_type").notNull(), // Контролно, Устно изпитване, Домашно, Проект и др.
   date: timestamp("date").defaultNow(),
 });
 
@@ -48,22 +55,32 @@ export const tests = pgTable("tests", {
   date: timestamp("date").notNull(),
 });
 
+export const insertClassSchema = createInsertSchema(classes).omit({ id: true });
 export const insertStudentSchema = createInsertSchema(students).omit({ id: true });
 export const insertSubjectSchema = createInsertSchema(subjects).omit({ id: true });
-export const insertGradeSchema = createInsertSchema(grades).omit({ id: true, date: true });
-export const insertAbsenceSchema = createInsertSchema(absences).omit({ id: true, date: true });
-export const insertRemarkSchema = createInsertSchema(remarks).omit({ id: true, date: true });
+export const insertGradeSchema = createInsertSchema(grades).omit({ id: true }).extend({
+  date: z.coerce.date().optional()
+});
+export const insertAbsenceSchema = createInsertSchema(absences).omit({ id: true }).extend({
+  date: z.coerce.date().optional()
+});
+export const insertRemarkSchema = createInsertSchema(remarks).omit({ id: true }).extend({
+  date: z.coerce.date().optional()
+});
 // coerce string to date for tests
 export const insertTestSchema = createInsertSchema(tests).omit({ id: true }).extend({
   date: z.coerce.date()
 });
 
+export type Class = typeof classes.$inferSelect;
 export type Student = typeof students.$inferSelect;
 export type Subject = typeof subjects.$inferSelect;
 export type Grade = typeof grades.$inferSelect;
 export type Absence = typeof absences.$inferSelect;
 export type Remark = typeof remarks.$inferSelect;
 export type Test = typeof tests.$inferSelect;
+
+export type InsertClass = z.infer<typeof insertClassSchema>;
 
 export type InsertStudent = z.infer<typeof insertStudentSchema>;
 export type InsertSubject = z.infer<typeof insertSubjectSchema>;

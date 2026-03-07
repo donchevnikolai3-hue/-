@@ -1,12 +1,13 @@
 import { z } from 'zod';
 import { 
+  insertClassSchema,
   insertStudentSchema, 
   insertSubjectSchema, 
   insertGradeSchema, 
   insertAbsenceSchema, 
   insertRemarkSchema, 
   insertTestSchema,
-  students, subjects, grades, absences, remarks, tests
+  classes, students, subjects, grades, absences, remarks, tests
 } from './schema';
 
 export const errorSchemas = {
@@ -23,12 +24,42 @@ export const errorSchemas = {
 };
 
 export const api = {
+  classes: {
+    list: {
+      method: 'GET' as const,
+      path: '/api/classes' as const,
+      responses: {
+        200: z.array(z.custom<typeof classes.$inferSelect>()),
+      },
+    },
+    create: {
+      method: 'POST' as const,
+      path: '/api/classes' as const,
+      input: insertClassSchema,
+      responses: {
+        201: z.custom<typeof classes.$inferSelect>(),
+        400: errorSchemas.validation,
+      },
+    },
+  },
   students: {
     list: {
       method: 'GET' as const,
       path: '/api/students' as const,
+      input: z.object({
+        classId: z.string().optional(),
+      }).optional(),
       responses: {
         200: z.array(z.custom<typeof students.$inferSelect>()),
+      },
+    },
+    create: {
+      method: 'POST' as const,
+      path: '/api/students' as const,
+      input: insertStudentSchema,
+      responses: {
+        201: z.custom<typeof students.$inferSelect>(),
+        400: errorSchemas.validation,
       },
     },
     get: {

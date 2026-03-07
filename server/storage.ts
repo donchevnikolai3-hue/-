@@ -1,16 +1,21 @@
 import { db } from "./db";
 import {
-  students, subjects, grades, absences, remarks, tests,
-  type InsertStudent, type InsertSubject, type InsertGrade, 
+  classes, students, subjects, grades, absences, remarks, tests,
+  type InsertClass, type InsertStudent, type InsertSubject, type InsertGrade, 
   type InsertAbsence, type InsertRemark, type InsertTest,
-  type Student, type Subject, type Grade, type Absence, type Remark, type Test
+  type Class, type Student, type Subject, type Grade, type Absence, type Remark, type Test
 } from "@shared/schema";
 import { eq, and } from "drizzle-orm";
 
 export interface IStorage {
+  // Classes
+  getClasses(): Promise<Class[]>;
+  createClass(cls: InsertClass): Promise<Class>;
+
   // Students
-  getStudents(): Promise<Student[]>;
+  getStudents(classId?: number): Promise<Student[]>;
   getStudent(id: number): Promise<Student | undefined>;
+  createStudent(student: InsertStudent): Promise<Student>;
   
   // Subjects
   getSubjects(): Promise<Subject[]>;
@@ -34,13 +39,31 @@ export interface IStorage {
 }
 
 export class DatabaseStorage implements IStorage {
-  async getStudents(): Promise<Student[]> {
-    return await db.select().from(students);
+  async getClasses(): Promise<Class[]> {
+    return await db.select().from(classes);
+  }
+
+  async createClass(cls: InsertClass): Promise<Class> {
+    const [newClass] = await db.insert(classes).values(cls).returning();
+    return newClass;
+  }
+
+  async getStudents(classId?: number): Promise<Student[]> {
+    let query = db.select().from(students);
+    if (classId !== undefined) {
+      query = query.where(eq(students.classId, classId)) as any;
+    }
+    return await query;
   }
 
   async getStudent(id: number): Promise<Student | undefined> {
     const [student] = await db.select().from(students).where(eq(students.id, id));
     return student;
+  }
+
+  async createStudent(student: InsertStudent): Promise<Student> {
+    const [newStudent] = await db.insert(students).values(student).returning();
+    return newStudent;
   }
 
   async getSubjects(): Promise<Subject[]> {

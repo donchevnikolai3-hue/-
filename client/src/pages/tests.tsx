@@ -1,162 +1,146 @@
-import { useTests, useCreateTest } from "@/hooks/use-tests";
-import { useSubjects } from "@/hooks/use-subjects";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Calendar as CalendarIcon, Plus, FileSpreadsheet } from "lucide-react";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
-import { z } from "zod";
-import { useState } from "react";
-import { insertTestSchema } from "@shared/routes";
-import { format } from "date-fns";
-import { bg } from "date-fns/locale";
-import { useToast } from "@/hooks/use-toast";
-import { Badge } from "@/components/ui/badge";
+import React, { useState } from "react";
+import { Plus, Calendar as CalIcon, BookOpen } from "lucide-react";
+import { useTests, useCreateTest } from "../hooks/use-tests";
+import { useSubjects } from "../hooks/use-subjects";
+import { Modal } from "../components/Modal";
+import { formatDate } from "../lib/utils";
 
 export default function TestsPage() {
-  const { data: tests, isLoading: testsLoading } = useTests();
-  const { data: subjects = [] } = useSubjects();
-  const { mutate: createTest, isPending } = useCreateTest();
-  const [open, setOpen] = useState(false);
-  const { toast } = useToast();
-
-  const getSubjectName = (id: number) => subjects.find(s => s.id === id)?.name || "Неизвестен";
-
-  const formSchema = insertTestSchema.extend({
-    subjectId: z.coerce.number().min(1, "Изберете предмет"),
-    date: z.coerce.date(),
-  });
+  const { data: tests, isLoading } = useTests();
+  const { data: subjects } = useSubjects();
+  const createTest = useCreateTest();
   
-  const form = useForm({
-    resolver: zodResolver(formSchema),
-    defaultValues: { subjectId: 0, title: "", date: new Date() }
-  });
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [subjectId, setSubjectId] = useState("");
+  const [title, setTitle] = useState("");
+  const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
 
-  const onSubmit = (data: z.infer<typeof formSchema>) => {
-    createTest(data, {
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    createTest.mutate({
+      subjectId: Number(subjectId),
+      title,
+      date
+    }, {
       onSuccess: () => {
-        toast({ title: "Успешно", description: "Тестът е насрочен." });
-        setOpen(false);
-        form.reset();
+        setIsModalOpen(false);
+        setTitle("");
       }
     });
   };
 
-  const sortedTests = tests ? [...tests].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime()) : [];
+  if (isLoading) {
+    return <div className="animate-pulse h-64 bg-slate-200/50 rounded-2xl w-full"></div>;
+  }
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-500">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-end gap-4">
+    <div className="space-y-6 animate-fade-in">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
-          <h1 className="text-3xl font-display font-bold tracking-tight text-foreground">График на тестовете</h1>
-          <p className="text-muted-foreground mt-1">Планирани контролни и класни работи</p>
+          <h1 className="text-2xl font-bold text-slate-900 font-display">График на тестовете</h1>
+          <p className="text-slate-500 mt-1">Планирани контролни и класни работи</p>
         </div>
-        <Dialog open={open} onOpenChange={setOpen}>
-          <DialogTrigger asChild>
-            <Button className="shadow-lg shadow-primary/25"><Plus className="mr-2 h-4 w-4"/> Насрочи тест</Button>
-          </DialogTrigger>
-          <DialogContent>
-            <DialogHeader>
-              <DialogTitle>Насрочване на нов тест</DialogTitle>
-            </DialogHeader>
-            <Form {...form}>
-              <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4 pt-4">
-                <FormField control={form.control} name="subjectId" render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Предмет</FormLabel>
-                    <Select onValueChange={field.onChange} defaultValue={field.value ? String(field.value) : undefined}>
-                      <FormControl><SelectTrigger><SelectValue placeholder="Изберете предмет" /></SelectTrigger></FormControl>
-                      <SelectContent>
-                        {subjects.map((s: any) => <SelectItem key={s.id} value={String(s.id)}>{s.name}</SelectItem>)}
-                      </SelectContent>
-                    </Select>
-                  </FormItem>
-                )} />
-                <FormField control={form.control} name="title" render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Тема / Заглавие</FormLabel>
-                    <FormControl>
-                      <Input placeholder="Напр. Входно ниво, Дроби..." {...field} />
-                    </FormControl>
-                  </FormItem>
-                )} />
-                <FormField control={form.control} name="date" render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Дата</FormLabel>
-                    <FormControl>
-                      <Input type="date" {...field} value={field.value ? new Date(field.value).toISOString().split('T')[0] : ''} onChange={e => field.onChange(new Date(e.target.value))} />
-                    </FormControl>
-                  </FormItem>
-                )} />
-                <Button type="submit" className="w-full mt-4" disabled={isPending}>Запази в графика</Button>
-              </form>
-            </Form>
-          </DialogContent>
-        </Dialog>
+        <button 
+          onClick={() => setIsModalOpen(true)}
+          className="btn btn-primary px-4 py-2.5"
+        >
+          <Plus className="w-4 h-4 mr-2" />
+          Добави тест
+        </button>
       </div>
 
-      <Card className="shadow-lg border-border/50">
-        <CardContent className="p-0">
-          {testsLoading ? (
-            <div className="p-12 text-center text-muted-foreground">Зареждане на график...</div>
-          ) : sortedTests.length === 0 ? (
-            <div className="p-12 text-center text-muted-foreground flex flex-col items-center">
-              <FileSpreadsheet className="h-12 w-12 text-muted-foreground/30 mb-3" />
-              <p>Няма насрочени тестове.</p>
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <Table>
-                <TableHeader className="bg-muted/30">
-                  <TableRow>
-                    <TableHead className="w-[150px] font-semibold">Дата</TableHead>
-                    <TableHead className="font-semibold">Предмет</TableHead>
-                    <TableHead className="font-semibold">Тема</TableHead>
-                    <TableHead className="text-right font-semibold">Статус</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {sortedTests.map((test) => {
-                    const testDate = new Date(test.date);
-                    const isPast = testDate < new Date(new Date().setHours(0,0,0,0));
-                    
-                    return (
-                      <TableRow key={test.id} className="hover:bg-secondary/40 transition-colors">
-                        <TableCell className="font-medium">
-                          <div className="flex items-center gap-2 text-foreground">
-                            <CalendarIcon className="h-4 w-4 text-muted-foreground" />
-                            {format(testDate, "dd.MM.yyyy", { locale: bg })}
-                          </div>
-                        </TableCell>
-                        <TableCell>
-                          <Badge variant="outline" className="bg-background">
-                            {getSubjectName(test.subjectId)}
-                          </Badge>
-                        </TableCell>
-                        <TableCell className="text-foreground font-medium">
-                          {test.title}
-                        </TableCell>
-                        <TableCell className="text-right">
-                          {isPast ? (
-                            <Badge variant="secondary" className="text-muted-foreground">Минал</Badge>
-                          ) : (
-                            <Badge variant="default" className="bg-blue-500/10 text-blue-600 hover:bg-blue-500/20 border-blue-200 border">Предстоящ</Badge>
-                          )}
-                        </TableCell>
-                      </TableRow>
-                    );
-                  })}
-                </TableBody>
-              </Table>
-            </div>
-          )}
-        </CardContent>
-      </Card>
+      <div className="card-panel p-0">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse">
+            <thead>
+              <tr className="bg-slate-50/80 border-b border-slate-200 text-sm font-bold text-slate-500 uppercase tracking-wider">
+                <th className="py-4 px-6">Дата</th>
+                <th className="py-4 px-6">Предмет</th>
+                <th className="py-4 px-6 w-1/2">Тема / Заглавие</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {tests?.sort((a,b) => new Date(a.date).getTime() - new Date(b.date).getTime()).map((test) => {
+                const subject = subjects?.find(s => s.id === test.subjectId);
+                const testDate = new Date(test.date);
+                const isPast = testDate < new Date();
+                
+                return (
+                  <tr key={test.id} className="hover:bg-slate-50/50 transition-colors group">
+                    <td className="py-4 px-6 font-semibold">
+                      <div className={`flex items-center gap-2 ${isPast ? 'text-slate-400' : 'text-primary'}`}>
+                        <CalIcon className="w-4 h-4" />
+                        {formatDate(test.date)}
+                      </div>
+                    </td>
+                    <td className="py-4 px-6">
+                      <div className={`font-medium ${isPast ? 'text-slate-500' : 'text-slate-800'}`}>
+                        {subject?.name}
+                      </div>
+                    </td>
+                    <td className={`py-4 px-6 ${isPast ? 'text-slate-500' : 'text-slate-700'}`}>
+                      {test.title}
+                      {isPast && <span className="ml-3 text-xs bg-slate-100 text-slate-500 px-2 py-0.5 rounded font-bold">Минал</span>}
+                    </td>
+                  </tr>
+                );
+              })}
+              
+              {tests?.length === 0 && (
+                <tr>
+                  <td colSpan={3} className="py-12 text-center text-slate-500">
+                    <div className="flex flex-col items-center justify-center">
+                      <BookOpen className="w-12 h-12 text-slate-300 mb-3" />
+                      <p>Няма планирани тестове.</p>
+                    </div>
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <Modal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} title="Добавяне на тест">
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div>
+            <label className="form-label">Предмет</label>
+            <select required value={subjectId} onChange={e => setSubjectId(e.target.value)} className="input-field">
+              <option value="" disabled>Изберете предмет...</option>
+              {subjects?.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+            </select>
+          </div>
+          <div>
+            <label className="form-label">Тема / Заглавие</label>
+            <input 
+              type="text" 
+              required
+              placeholder="напр. Входно ниво"
+              value={title} 
+              onChange={e => setTitle(e.target.value)} 
+              className="input-field" 
+            />
+          </div>
+          <div>
+            <label className="form-label">Дата на провеждане</label>
+            <input 
+              type="date" 
+              required 
+              value={date} 
+              onChange={e => setDate(e.target.value)} 
+              className="input-field" 
+            />
+          </div>
+          <div className="pt-4 flex justify-end gap-3 border-t border-slate-100">
+            <button type="button" onClick={() => setIsModalOpen(false)} className="btn btn-secondary px-4 py-2">
+              Отказ
+            </button>
+            <button type="submit" disabled={createTest.isPending} className="btn btn-primary px-6 py-2">
+              {createTest.isPending ? "Запазване..." : "Запази"}
+            </button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }

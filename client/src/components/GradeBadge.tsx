@@ -1,17 +1,30 @@
-import { Badge } from "@/components/ui/badge";
+import { cn } from "../lib/utils";
 
 export function GradeBadge({ value }: { value: number }) {
-  let colorClass = "bg-slate-100 text-slate-700 hover:bg-slate-200 border-slate-200";
-  
-  if (value === 6) colorClass = "bg-emerald-100 text-emerald-800 hover:bg-emerald-200 border-emerald-200";
-  if (value === 5) colorClass = "bg-blue-100 text-blue-800 hover:bg-blue-200 border-blue-200";
-  if (value === 4) colorClass = "bg-amber-100 text-amber-800 hover:bg-amber-200 border-amber-200";
-  if (value === 3) colorClass = "bg-orange-100 text-orange-800 hover:bg-orange-200 border-orange-200";
-  if (value === 2) colorClass = "bg-red-100 text-red-800 hover:bg-red-200 border-red-200";
+  let colorClass = "bg-slate-100 text-slate-700 border-slate-200";
+  let label = "Неизв.";
+
+  if (value >= 5.5) {
+    colorClass = "bg-green-100 text-green-800 border-green-200";
+    label = "Отличен";
+  } else if (value >= 4.5) {
+    colorClass = "bg-blue-100 text-blue-800 border-blue-200";
+    label = "Мн. добър";
+  } else if (value >= 3.5) {
+    colorClass = "bg-yellow-100 text-yellow-800 border-yellow-300";
+    label = "Добър";
+  } else if (value >= 2.5) {
+    colorClass = "bg-orange-100 text-orange-800 border-orange-200";
+    label = "Среден";
+  } else if (value >= 2) {
+    colorClass = "bg-red-100 text-red-800 border-red-200";
+    label = "Слаб";
+  }
 
   return (
-    <Badge variant="outline" className={`font-bold text-sm px-2.5 py-0.5 shadow-sm ${colorClass}`}>
+    <span className={cn("inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold border shadow-sm", colorClass)}>
       {value.toFixed(2)}
-    </Badge>
+      <span className="font-medium opacity-80 uppercase tracking-wider text-[10px] ml-1">{label}</span>
+    </span>
   );
 }

@@ -1,88 +1,115 @@
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Users, BookOpen, AlertTriangle, CalendarDays } from "lucide-react";
-import { useStudents } from "@/hooks/use-students";
-import { useTests } from "@/hooks/use-tests";
+import React, { useState } from "react";
 import { Link } from "wouter";
-import { Button } from "@/components/ui/button";
+import { Users, Plus, BookOpen, ChevronRight } from "lucide-react";
+import { useClasses, useCreateClass } from "../hooks/use-classes";
+import { Modal } from "../components/Modal";
 
 export default function Dashboard() {
-  const { data: students, isLoading: isLoadingStudents } = useStudents();
-  const { data: tests, isLoading: isLoadingTests } = useTests();
+  const { data: classes, isLoading } = useClasses();
+  const createClass = useCreateClass();
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [newClassName, setNewClassName] = useState("");
 
-  const upcomingTests = tests?.filter(t => new Date(t.date) >= new Date()).slice(0, 3) || [];
+  const handleCreateClass = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newClassName.trim()) return;
+    
+    createClass.mutate({ name: newClassName }, {
+      onSuccess: () => {
+        setIsModalOpen(false);
+        setNewClassName("");
+      }
+    });
+  };
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center h-64">
+        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
+      </div>
+    );
+  }
 
   return (
-    <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
-      <div>
-        <h1 className="text-3xl font-display font-bold tracking-tight text-foreground">Табло</h1>
-        <p className="text-muted-foreground mt-1 text-lg">Общ преглед на учебния процес</p>
+    <div className="space-y-6 animate-fade-in">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900 font-display">Класове</h1>
+          <p className="text-slate-500 mt-1">Управление на вашите класове и ученици</p>
+        </div>
+        <button 
+          onClick={() => setIsModalOpen(true)}
+          className="btn btn-primary px-4 py-2.5"
+        >
+          <Plus className="w-4 h-4 mr-2" />
+          Добави клас
+        </button>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-        <Card className="shadow-md shadow-primary/5 border-border/50 hover:shadow-lg transition-all duration-300">
-          <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0">
-            <CardTitle className="text-sm font-semibold text-muted-foreground uppercase tracking-wider">Ученици</CardTitle>
-            <div className="h-10 w-10 bg-primary/10 rounded-full flex items-center justify-center">
-              <Users className="h-5 w-5 text-primary" />
-            </div>
-          </CardHeader>
-          <CardContent>
-            <div className="text-3xl font-display font-bold">{isLoadingStudents ? "..." : students?.length || 0}</div>
-            <p className="text-xs text-muted-foreground mt-1">Регистрирани в системата</p>
-          </CardContent>
-        </Card>
-        
-        <Card className="shadow-md shadow-blue-500/5 border-border/50 hover:shadow-lg transition-all duration-300">
-          <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0">
-            <CardTitle className="text-sm font-semibold text-muted-foreground uppercase tracking-wider">Предстоящи Тестове</CardTitle>
-            <div className="h-10 w-10 bg-blue-500/10 rounded-full flex items-center justify-center">
-              <CalendarDays className="h-5 w-5 text-blue-600" />
-            </div>
-          </CardHeader>
-          <CardContent>
-            <div className="text-3xl font-display font-bold">{isLoadingTests ? "..." : upcomingTests.length}</div>
-            <p className="text-xs text-muted-foreground mt-1">За следващите 30 дни</p>
-          </CardContent>
-        </Card>
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-        <Card className="shadow-lg shadow-black/5 border-border/50 flex flex-col">
-          <CardHeader className="border-b bg-muted/20 pb-4">
-            <CardTitle className="flex items-center gap-2 text-lg">
-              <Users className="h-5 w-5 text-primary" />
-              Бърз достъп до ученици
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="p-0 flex-1 flex flex-col">
-            {isLoadingStudents ? (
-              <div className="p-8 text-center text-muted-foreground">Зареждане...</div>
-            ) : students?.slice(0, 5).map((s, i) => (
-              <Link key={s.id} href={`/students/${s.id}`}>
-                <div className={`
-                  flex items-center justify-between p-4 cursor-pointer hover:bg-secondary/60 transition-colors
-                  ${i !== 0 ? 'border-t border-border/50' : ''}
-                `}>
-                  <div className="flex items-center gap-4">
-                    <div className="h-10 w-10 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold">
-                      {s.firstName[0]}{s.lastName[0]}
-                    </div>
-                    <div>
-                      <p className="font-semibold text-foreground">{s.firstName} {s.lastName}</p>
-                      <p className="text-sm text-muted-foreground">Клас: {s.className} • Номер: {s.number}</p>
-                    </div>
-                  </div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+        {classes?.map((cls, i) => (
+          <Link 
+            key={cls.id} 
+            href={`/classes/${cls.id}`}
+            className={`card-panel group block hover:shadow-md hover:border-primary/30 transition-all duration-300 hover:-translate-y-1 stagger-${(i % 5) + 1}`}
+          >
+            <div className="p-6">
+              <div className="flex justify-between items-start mb-4">
+                <div className="p-3 bg-blue-50 text-primary rounded-xl group-hover:bg-primary group-hover:text-white transition-colors">
+                  <BookOpen className="w-6 h-6" />
                 </div>
-              </Link>
-            ))}
-            <div className="p-4 mt-auto border-t bg-muted/10">
-              <Link href="/students">
-                <Button variant="outline" className="w-full">Виж всички ученици</Button>
-              </Link>
+                <ChevronRight className="w-5 h-5 text-slate-300 group-hover:text-primary transition-colors translate-x-0 group-hover:translate-x-1" />
+              </div>
+              <h3 className="text-xl font-bold text-slate-800 mb-1">{cls.name}</h3>
+              <div className="flex items-center text-sm text-slate-500 mt-4 font-medium">
+                <Users className="w-4 h-4 mr-1.5" />
+                Преглед на учениците
+              </div>
             </div>
-          </CardContent>
-        </Card>
+          </Link>
+        ))}
+        
+        {classes?.length === 0 && (
+          <div className="col-span-full flex flex-col items-center justify-center p-12 bg-white rounded-2xl border border-dashed border-slate-300 text-center">
+            <div className="w-16 h-16 bg-slate-50 rounded-full flex items-center justify-center mb-4 text-slate-400">
+              <BookOpen className="w-8 h-8" />
+            </div>
+            <h3 className="text-lg font-bold text-slate-800">Нямате добавени класове</h3>
+            <p className="text-slate-500 mt-2 max-w-md">Създайте първия си клас, за да започнете да добавяте ученици и да нанасяте оценки.</p>
+            <button 
+              onClick={() => setIsModalOpen(true)}
+              className="btn btn-secondary mt-6 px-4 py-2"
+            >
+              <Plus className="w-4 h-4 mr-2" />Създаване на клас
+            </button>
+          </div>
+        )}
       </div>
+
+      <Modal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} title="Добавяне на нов клас">
+        <form onSubmit={handleCreateClass} className="space-y-4">
+          <div>
+            <label className="form-label">Име на класа (напр. 10 "А")</label>
+            <input 
+              type="text" 
+              className="input-field" 
+              placeholder="Въведете име..."
+              value={newClassName}
+              onChange={(e) => setNewClassName(e.target.value)}
+              required
+              autoFocus
+            />
+          </div>
+          <div className="pt-4 flex justify-end gap-3 border-t border-slate-100">
+            <button type="button" onClick={() => setIsModalOpen(false)} className="btn btn-secondary px-4 py-2">
+              Отказ
+            </button>
+            <button type="submit" disabled={createClass.isPending} className="btn btn-primary px-6 py-2">
+              {createClass.isPending ? "Запазване..." : "Запази"}
+            </button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }

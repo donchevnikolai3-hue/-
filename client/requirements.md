@@ -1,10 +1,9 @@
 ## Packages
-date-fns | Formatting dates in Bulgarian locale
-clsx | Class merging
-tailwind-merge | Tailwind class merging
-lucide-react | Icons
+framer-motion | Smooth animations and page transitions
+clsx | Conditional class names utility
+tailwind-merge | Tailwind class merging utility
 
 ## Notes
-- Assume `@shared/schema` and `@shared/routes` export exactly what is in the provided definitions.
-- The UI follows a professional, clean educational theme with localized Bulgarian labels.
-- Using space-separated HSL for CSS variables to match standard shadcn configuration.
+- No additional external APIs required
+- Using native `<input type="date">` for solid date entry matching backend `z.coerce.date()`
+- Implemented robust error logging for Zod validation at the boundary layer
