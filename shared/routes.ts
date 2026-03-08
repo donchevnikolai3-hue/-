@@ -7,7 +7,8 @@ import {
   insertAbsenceSchema, 
   insertRemarkSchema, 
   insertTestSchema,
-  classes, students, subjects, grades, absences, remarks, tests
+  insertThemeSchema,
+  classes, students, subjects, grades, absences, remarks, tests, themes
 } from './schema';
 
 export const errorSchemas = {
@@ -167,6 +168,27 @@ export const api = {
       input: insertTestSchema,
       responses: {
         201: z.custom<typeof tests.$inferSelect>(),
+        400: errorSchemas.validation,
+      },
+    }
+  },
+  themes: {
+    list: {
+      method: 'GET' as const,
+      path: '/api/themes' as const,
+      input: z.object({
+        classId: z.string().optional(),
+      }).optional(),
+      responses: {
+        200: z.array(z.custom<typeof themes.$inferSelect>()),
+      },
+    },
+    create: {
+      method: 'POST' as const,
+      path: '/api/themes' as const,
+      input: insertThemeSchema,
+      responses: {
+        201: z.custom<typeof themes.$inferSelect>(),
         400: errorSchemas.validation,
       },
     }

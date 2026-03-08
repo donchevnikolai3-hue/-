@@ -1,9 +1,9 @@
 import { db } from "./db";
 import {
-  classes, students, subjects, grades, absences, remarks, tests,
+  classes, students, subjects, grades, absences, remarks, tests, themes,
   type InsertClass, type InsertStudent, type InsertSubject, type InsertGrade, 
-  type InsertAbsence, type InsertRemark, type InsertTest,
-  type Class, type Student, type Subject, type Grade, type Absence, type Remark, type Test
+  type InsertAbsence, type InsertRemark, type InsertTest, type InsertTheme,
+  type Class, type Student, type Subject, type Grade, type Absence, type Remark, type Test, type Theme
 } from "@shared/schema";
 import { eq, and } from "drizzle-orm";
 
@@ -36,6 +36,10 @@ export interface IStorage {
   // Tests
   getTests(): Promise<Test[]>;
   createTest(test: InsertTest): Promise<Test>;
+  
+  // Themes
+  getThemes(classId?: number): Promise<Theme[]>;
+  createTheme(theme: InsertTheme): Promise<Theme>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -124,6 +128,19 @@ export class DatabaseStorage implements IStorage {
   async createTest(test: InsertTest): Promise<Test> {
     const [newTest] = await db.insert(tests).values(test).returning();
     return newTest;
+  }
+
+  async getThemes(classId?: number): Promise<Theme[]> {
+    let query = db.select().from(themes);
+    if (classId !== undefined) {
+      query = query.where(eq(themes.classId, classId)) as any;
+    }
+    return await query;
+  }
+
+  async createTheme(theme: InsertTheme): Promise<Theme> {
+    const [newTheme] = await db.insert(themes).values(theme).returning();
+    return newTheme;
   }
 }
 

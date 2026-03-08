@@ -12,15 +12,59 @@ async function seedDatabase() {
     ]);
     const { subjects } = await import('@shared/schema');
     
-    // Вкарваме само основните предмети за улеснение, без класове и ученици
+    // Добавяме САМО Математика
     await db.insert(subjects).values([
-      { name: "Български език и литература" },
-      { name: "Математика" },
-      { name: "Английски език" },
-      { name: "История и цивилизации" },
-      { name: "География и икономика" },
-      { name: "Информатика" }
+      { name: "Математика" }
     ]);
+  }
+  
+  // Добавяме теми по математика при първи път
+  const existingThemes = await storage.getThemes();
+  if (existingThemes.length === 0) {
+    const [db] = await Promise.all([
+      import('./db').then(m => m.db)
+    ]);
+    const { themes } = await import('@shared/schema');
+    const classes = await storage.getClasses();
+    
+    // Намираме 5-ти и 6-ти клас по ID
+    const class5 = classes.find(c => c.name.includes('5'));
+    const class6 = classes.find(c => c.name.includes('6'));
+    
+    const themesToAdd = [];
+    
+    if (class5) {
+      // Теми за 5-ти клас
+      themesToAdd.push(
+        { classId: class5.id, title: "Входно ниво" },
+        { classId: class5.id, title: "Число. Цифра. Брой" },
+        { classId: class5.id, title: "Събиране и изваждане до 10" },
+        { classId: class5.id, title: "Събиране и изваждане до 20" },
+        { classId: class5.id, title: "Събиране и изваждане до 100" },
+        { classId: class5.id, title: "Естествени числа до 100" },
+        { classId: class5.id, title: "Умножение и деление" },
+        { classId: class5.id, title: "Таблица за умножение" }
+      );
+    }
+    
+    if (class6) {
+      // Теми за 6-ти клас
+      themesToAdd.push(
+        { classId: class6.id, title: "Входно ниво" },
+        { classId: class6.id, title: "Числата до 1000" },
+        { classId: class6.id, title: "Събиране и изваждане до 1000" },
+        { classId: class6.id, title: "Умножение на числа до 1000" },
+        { classId: class6.id, title: "Деление на числа до 1000" },
+        { classId: class6.id, title: "Дроби" },
+        { classId: class6.id, title: "Десетични числа" },
+        { classId: class6.id, title: "Мерни единици" },
+        { classId: class6.id, title: "Геометрия" }
+      );
+    }
+    
+    if (themesToAdd.length > 0) {
+      await db.insert(themes).values(themesToAdd);
+    }
   }
 }
 
@@ -207,6 +251,31 @@ export async function registerRoutes(
       }).parse(req.body);
       const newTest = await storage.createTest(input);
       res.status(201).json(newTest);
+    } catch (err) {
+      if (err instanceof z.ZodError) {
+        return res.status(400).json({
+          message: err.errors[0].message,
+          field: err.errors[0].path.join('.'),
+        });
+      }
+      res.status(500).json({ message: "Internal Error" });
+    }
+  });
+
+  // Themes
+  app.get(api.themes.list.path, async (req, res) => {
+    const classId = req.query.classId ? Number(req.query.classId) : undefined;
+    const data = await storage.getThemes(classId);
+    res.json(data);
+  });
+
+  app.post(api.themes.create.path, async (req, res) => {
+    try {
+      const input = api.themes.create.input.extend({
+        classId: z.coerce.number(),
+      }).parse(req.body);
+      const newTheme = await storage.createTheme(input);
+      res.status(201).json(newTheme);
     } catch (err) {
       if (err instanceof z.ZodError) {
         return res.status(400).json({

@@ -56,6 +56,13 @@ export const tests = pgTable("tests", {
   date: timestamp("date").notNull(),
 });
 
+export const themes = pgTable("themes", {
+  id: serial("id").primaryKey(),
+  classId: integer("class_id").notNull(),
+  title: text("title").notNull(),
+  description: text("description"),
+});
+
 export const insertClassSchema = createInsertSchema(classes).omit({ id: true });
 export const insertStudentSchema = createInsertSchema(students).omit({ id: true });
 export const insertSubjectSchema = createInsertSchema(subjects).omit({ id: true });
@@ -68,10 +75,10 @@ export const insertAbsenceSchema = createInsertSchema(absences).omit({ id: true 
 export const insertRemarkSchema = createInsertSchema(remarks).omit({ id: true }).extend({
   date: z.coerce.date().optional()
 });
-// coerce string to date for tests
 export const insertTestSchema = createInsertSchema(tests).omit({ id: true }).extend({
   date: z.coerce.date()
 });
+export const insertThemeSchema = createInsertSchema(themes).omit({ id: true });
 
 export type Class = typeof classes.$inferSelect;
 export type Student = typeof students.$inferSelect;
@@ -80,12 +87,13 @@ export type Grade = typeof grades.$inferSelect;
 export type Absence = typeof absences.$inferSelect;
 export type Remark = typeof remarks.$inferSelect;
 export type Test = typeof tests.$inferSelect;
+export type Theme = typeof themes.$inferSelect;
 
 export type InsertClass = z.infer<typeof insertClassSchema>;
-
 export type InsertStudent = z.infer<typeof insertStudentSchema>;
 export type InsertSubject = z.infer<typeof insertSubjectSchema>;
 export type InsertGrade = z.infer<typeof insertGradeSchema>;
 export type InsertAbsence = z.infer<typeof insertAbsenceSchema>;
 export type InsertRemark = z.infer<typeof insertRemarkSchema>;
 export type InsertTest = z.infer<typeof insertTestSchema>;
+export type InsertTheme = z.infer<typeof insertThemeSchema>;
