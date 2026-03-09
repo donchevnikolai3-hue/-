@@ -7,8 +7,14 @@ import { useThemes, useCreateTheme } from "@/hooks/use-themes";
 import { useRemarks, useCreateRemark } from "@/hooks/use-remarks";
 import { useAbsences, useCreateAbsence } from "@/hooks/use-absences";
 import { Button, Card, Dialog, Input, Badge } from "@/components/ui/core";
-import { Plus, ArrowLeft, HeartPulse, Save } from "lucide-react";
+import { Plus, ArrowLeft, HeartPulse, Save, Eye, Trash2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+
+async function deleteGrade(gradeId: number) {
+  const res = await fetch(`/api/grades/${gradeId}`, { method: "DELETE", credentials: "include" });
+  if (!res.ok) throw new Error("Грешка при изтриване");
+  return res.json();
+}
 
 const GRADE_COLORS = {
   2: { button: "bg-red-500 hover:bg-red-600", text: "text-red-600", bg: "bg-red-50" },
@@ -56,6 +62,10 @@ export default function ClassDetails() {
   // States for ABSENCES - multiple entry
   const [absencesInput, setAbsencesInput] = useState<{[studentId: number]: {value: string, isExcused: boolean, date: string}}>({});
   const [absencesDate, setAbsencesDate] = useState(new Date().toISOString().split('T')[0]);
+
+  // States for view mode (ПРЕГЛЕД)
+  const [viewMode, setViewMode] = useState<"input" | "view">("input");
+  const [viewTab, setViewTab] = useState<"grades" | "absences" | "remarks" | "themes">("grades");
 
   const handleAddStudent = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -182,10 +192,224 @@ export default function ClassDetails() {
           <h1 className="text-3xl font-bold text-slate-900">Клас {currentClass?.name || '...'}</h1>
           <p className="text-slate-500 mt-1">Управление на оценки, теми, отзиви и отсъствия</p>
         </div>
-        <Button onClick={() => setIsAddStudentOpen(true)} className="gap-2 shadow-md">
-          <Plus className="w-4 h-4" /> Добави ученик
-        </Button>
+        <div className="flex gap-2">
+          <Button 
+            onClick={() => setViewMode("view")}
+            variant={viewMode === "view" ? "default" : "ghost"}
+            className="gap-2"
+          >
+            <Eye className="w-4 h-4" /> ПРЕГЛЕД
+          </Button>
+          <Button 
+            onClick={() => setViewMode("input")}
+            variant={viewMode === "input" ? "default" : "ghost"}
+            className="gap-2"
+          >
+            <Plus className="w-4 h-4" /> ВЪВЕЖДАНЕ
+          </Button>
+          {viewMode === "input" && (
+            <Button onClick={() => setIsAddStudentOpen(true)} className="gap-2 shadow-md">
+              <Plus className="w-4 h-4" /> Добави ученик
+            </Button>
+          )}
+        </div>
       </div>
+
+      {/* ==================== VIEW MODE ==================== */}
+      {viewMode === "view" && (
+        <div className="space-y-6">
+          {/* View Tabs */}
+          <div className="flex gap-2 p-1 bg-slate-100 rounded-xl w-full max-w-4xl">
+            <button
+              onClick={() => setViewTab("grades")}
+              className={`flex-1 py-2 px-3 rounded-lg font-semibold text-sm transition-all ${viewTab === "grades" ? "bg-white text-primary shadow-sm" : "text-slate-600 hover:bg-slate-200"}`}
+            >
+              Оценки
+            </button>
+            <button
+              onClick={() => setViewTab("absences")}
+              className={`flex-1 py-2 px-3 rounded-lg font-semibold text-sm transition-all ${viewTab === "absences" ? "bg-white text-primary shadow-sm" : "text-slate-600 hover:bg-slate-200"}`}
+            >
+              Отсъствия
+            </button>
+            <button
+              onClick={() => setViewTab("remarks")}
+              className={`flex-1 py-2 px-3 rounded-lg font-semibold text-sm transition-all ${viewTab === "remarks" ? "bg-white text-primary shadow-sm" : "text-slate-600 hover:bg-slate-200"}`}
+            >
+              Отзиви
+            </button>
+            <button
+              onClick={() => setViewTab("themes")}
+              className={`flex-1 py-2 px-3 rounded-lg font-semibold text-sm transition-all ${viewTab === "themes" ? "bg-white text-primary shadow-sm" : "text-slate-600 hover:bg-slate-200"}`}
+            >
+              Теми
+            </button>
+          </div>
+
+          {/* GRADES VIEW */}
+          {viewTab === "grades" && (
+            <Card className="overflow-hidden">
+              <div className="p-4 bg-slate-50 border-b border-slate-100">
+                <h2 className="font-bold text-slate-900">Дневник на оценките</h2>
+              </div>
+              <div className="p-6">
+                {students?.length === 0 ? (
+                  <p className="text-center text-slate-500">Няма ученици.</p>
+                ) : (
+                  <div className="space-y-4">
+                    {students?.sort((a, b) => a.number - b.number).map((student) => {
+                      const studentGrades = getStudentGrades(student.id);
+                      return (
+                        <div key={student.id} className="border border-slate-200 rounded-lg p-4">
+                          <div className="flex items-center gap-2 mb-3">
+                            <div className="w-8 h-8 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold text-xs">
+                              {student.firstName[0]}{student.lastName[0]}
+                            </div>
+                            <p className="font-semibold text-slate-900">{student.firstName} {student.lastName} (№{student.number})</p>
+                          </div>
+                          {studentGrades.length === 0 ? (
+                            <p className="text-xs text-slate-500">Няма оценки</p>
+                          ) : (
+                            <div className="flex flex-wrap gap-2">
+                              {studentGrades.sort((a, b) => new Date(b.date || 0).getTime() - new Date(a.date || 0).getTime()).map((g) => (
+                                <div key={g.id} className={`px-3 py-1 rounded-lg text-sm font-bold text-white flex items-center gap-2 group ${GRADE_COLORS[g.value as keyof typeof GRADE_COLORS]?.button}`}>
+                                  <span>{g.value} ({g.type})</span>
+                                  <button
+                                    onClick={async () => {
+                                      try {
+                                        await deleteGrade(g.id);
+                                        toast({ title: "Успех", description: "Оценката е изтрита." });
+                                        window.location.reload();
+                                      } catch (err: any) {
+                                        toast({ title: "Грешка", description: err.message, variant: "destructive" });
+                                      }
+                                    }}
+                                    className="opacity-0 group-hover:opacity-100 transition-opacity"
+                                  >
+                                    <Trash2 className="w-3 h-3" />
+                                  </button>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </Card>
+          )}
+
+          {/* ABSENCES VIEW */}
+          {viewTab === "absences" && (
+            <Card className="overflow-hidden">
+              <div className="p-4 bg-slate-50 border-b border-slate-100">
+                <h2 className="font-bold text-slate-900">Регистър отсъствия</h2>
+              </div>
+              <div className="p-6">
+                {students?.length === 0 ? (
+                  <p className="text-center text-slate-500">Няма ученици.</p>
+                ) : (
+                  <div className="space-y-4">
+                    {students?.sort((a, b) => a.number - b.number).map((student) => {
+                      const studentAbsences = getStudentAbsences(student.id);
+                      return (
+                        <div key={student.id} className="border border-slate-200 rounded-lg p-4">
+                          <div className="flex items-center gap-2 mb-3">
+                            <div className="w-8 h-8 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold text-xs">
+                              {student.firstName[0]}{student.lastName[0]}
+                            </div>
+                            <p className="font-semibold text-slate-900">{student.firstName} {student.lastName} (№{student.number})</p>
+                          </div>
+                          {studentAbsences.length === 0 ? (
+                            <p className="text-xs text-slate-500">Няма отсъствия</p>
+                          ) : (
+                            <div className="flex flex-wrap gap-2">
+                              {studentAbsences.sort((a, b) => new Date(b.date || 0).getTime() - new Date(a.date || 0).getTime()).map((a) => (
+                                <Badge key={a.id} variant="secondary" className="text-xs">
+                                  {a.value} {a.isExcused ? "✓" : ""}
+                                </Badge>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </Card>
+          )}
+
+          {/* REMARKS VIEW */}
+          {viewTab === "remarks" && (
+            <Card className="overflow-hidden">
+              <div className="p-4 bg-slate-50 border-b border-slate-100">
+                <h2 className="font-bold text-slate-900">Отзиви и забележки</h2>
+              </div>
+              <div className="p-6">
+                {students?.length === 0 ? (
+                  <p className="text-center text-slate-500">Няма ученици.</p>
+                ) : (
+                  <div className="space-y-4">
+                    {students?.sort((a, b) => a.number - b.number).map((student) => {
+                      const studentRemarks = getStudentRemarks(student.id);
+                      return (
+                        <div key={student.id} className="border border-slate-200 rounded-lg p-4">
+                          <div className="flex items-center gap-2 mb-3">
+                            <div className="w-8 h-8 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold text-xs">
+                              {student.firstName[0]}{student.lastName[0]}
+                            </div>
+                            <p className="font-semibold text-slate-900">{student.firstName} {student.lastName} (№{student.number})</p>
+                          </div>
+                          {studentRemarks.length === 0 ? (
+                            <p className="text-xs text-slate-500">Няма забележки</p>
+                          ) : (
+                            <div className="space-y-2">
+                              {studentRemarks.sort((a, b) => new Date(b.date || 0).getTime() - new Date(a.date || 0).getTime()).map((r) => (
+                                <div key={r.id} className="bg-slate-50 p-2 rounded text-sm text-slate-700 italic">
+                                  "{r.content}"
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </Card>
+          )}
+
+          {/* THEMES VIEW */}
+          {viewTab === "themes" && (
+            <Card className="overflow-hidden">
+              <div className="p-4 bg-slate-50 border-b border-slate-100">
+                <h2 className="font-bold text-slate-900">Теми по математика</h2>
+              </div>
+              <div className="p-6">
+                {themes?.length === 0 ? (
+                  <p className="text-center text-slate-500">Няма теми.</p>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                    {themes?.map((theme) => (
+                      <div key={theme.id} className="p-4 border border-slate-200 rounded-lg bg-blue-50 border-blue-200">
+                        <p className="font-semibold text-slate-900">{theme.title}</p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </Card>
+          )}
+        </div>
+      )}
+
+      {/* ==================== INPUT MODE ==================== */}
+      {viewMode === "input" && (
+      <div className="space-y-6">
 
       {/* ==================== GRADES SECTION ==================== */}
       <Card className="overflow-hidden">
@@ -479,6 +703,8 @@ export default function ClassDetails() {
           )}
         </div>
       </Card>
+
+      )}
 
       {/* Add Student Dialog */}
       <Dialog isOpen={isAddStudentOpen} onClose={() => setIsAddStudentOpen(false)} title="Добавяне на ученик">
