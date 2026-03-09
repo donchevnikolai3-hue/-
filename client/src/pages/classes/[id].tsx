@@ -7,15 +7,15 @@ import { useThemes, useCreateTheme } from "@/hooks/use-themes";
 import { useRemarks, useCreateRemark } from "@/hooks/use-remarks";
 import { useAbsences, useCreateAbsence } from "@/hooks/use-absences";
 import { Button, Card, Dialog, Input, Badge } from "@/components/ui/core";
-import { Plus, ArrowLeft, HeartPulse, Save } from "lucide-react";
+import { Plus, ArrowLeft, HeartPulse, Save, Eye } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 
 const GRADE_COLORS = {
-  2: { button: "bg-red-500 hover:bg-red-600" },
-  3: { button: "bg-orange-500 hover:bg-orange-600" },
-  4: { button: "bg-yellow-500 hover:bg-yellow-600" },
-  5: { button: "bg-blue-500 hover:bg-blue-600" },
-  6: { button: "bg-green-500 hover:bg-green-600" }
+  2: { button: "bg-red-500 hover:bg-red-600", text: "text-red-600", bg: "bg-red-50" },
+  3: { button: "bg-orange-500 hover:bg-orange-600", text: "text-orange-600", bg: "bg-orange-50" },
+  4: { button: "bg-yellow-500 hover:bg-yellow-600", text: "text-yellow-600", bg: "bg-yellow-50" },
+  5: { button: "bg-blue-500 hover:bg-blue-600", text: "text-blue-600", bg: "bg-blue-50" },
+  6: { button: "bg-green-500 hover:bg-green-600", text: "text-green-600", bg: "bg-green-50" }
 };
 
 export default function ClassDetails() {
@@ -26,6 +26,10 @@ export default function ClassDetails() {
   const currentClass = classes?.find(c => c.id === classId);
   const { data: students, isLoading: studentsLoading } = useStudents(classId);
   const { data: themes } = useThemes(classId);
+  const { data: grades } = useGrades();
+  const { data: absences } = useAbsences();
+  const { data: remarks } = useRemarks();
+  
   const createGradeMutation = useCreateGrade();
   const createThemeMutation = useCreateTheme();
   const createRemarkMutation = useCreateRemark();
@@ -37,20 +41,24 @@ export default function ClassDetails() {
   const [isAddStudentOpen, setIsAddStudentOpen] = useState(false);
   const [studentForm, setStudentForm] = useState({ firstName: "", lastName: "", number: "", isSen: false });
 
-  // States for GRADES section
-  const [selectedStudentForGrade, setSelectedStudentForGrade] = useState<number | null>(null);
-  const [gradeForm, setGradeForm] = useState({ value: 0, type: "Текуща", evaluationType: "Контролно", comment: "", date: new Date().toISOString().split('T')[0] });
+  // States for GRADES - multiple entry
+  const [gradesInput, setGradesInput] = useState<{[studentId: number]: {value: number, type: string, evaluationType: string, comment: string, date: string}}>({});
+  const [gradesDate, setGradesDate] = useState(new Date().toISOString().split('T')[0]);
+  const [gradesType, setGradesType] = useState("Текуща");
+  const [gradesEvalType, setGradesEvalType] = useState("Контролно");
 
-  // States for THEMES section
+  // States for THEMES
   const [newTheme, setNewTheme] = useState("");
 
-  // States for REMARKS section
-  const [selectedStudentForRemark, setSelectedStudentForRemark] = useState<number | null>(null);
-  const [remarkText, setRemarkText] = useState("");
+  // States for REMARKS - multiple entry
+  const [remarksInput, setRemarksInput] = useState<{[studentId: number]: string}>({});
 
-  // States for ABSENCES section
-  const [selectedStudentForAbsence, setSelectedStudentForAbsence] = useState<number | null>(null);
-  const [absenceForm, setAbsenceForm] = useState({ value: "1", isExcused: false, date: new Date().toISOString().split('T')[0] });
+  // States for ABSENCES - multiple entry
+  const [absencesInput, setAbsencesInput] = useState<{[studentId: number]: {value: string, isExcused: boolean, date: string}}>({});
+  const [absencesDate, setAbsencesDate] = useState(new Date().toISOString().split('T')[0]);
+
+  // State for viewing student details
+  const [viewStudentId, setViewStudentId] = useState<number | null>(null);
 
   const handleAddStudent = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -72,26 +80,28 @@ export default function ClassDetails() {
     }
   };
 
-  const handleSaveGrade = async () => {
-    if (!selectedStudentForGrade || !gradeForm.value) {
-      toast({ title: "Грешка", description: "Изберете оценка", variant: "destructive" });
-      return;
-    }
-    
+  const handleSaveAllGrades = async () => {
+    const mathSubject = 1;
+    let count = 0;
+
     try {
-      const mathSubject = 1;
-      await createGradeMutation.mutateAsync({
-        studentId: selectedStudentForGrade,
-        subjectId: mathSubject,
-        value: gradeForm.value,
-        type: gradeForm.type,
-        evaluationType: gradeForm.evaluationType,
-        comment: gradeForm.comment || undefined,
-        date: gradeForm.date ? new Date(gradeForm.date) : new Date()
-      });
-      setSelectedStudentForGrade(null);
-      setGradeForm({ value: 0, type: "Текуща", evaluationType: "Контролно", comment: "", date: new Date().toISOString().split('T')[0] });
-      toast({ title: "Успех", description: "Оценката е запазена." });
+      for (const studentId in gradesInput) {
+        const grade = gradesInput[parseInt(studentId)];
+        if (grade.value) {
+          await createGradeMutation.mutateAsync({
+            studentId: parseInt(studentId),
+            subjectId: mathSubject,
+            value: grade.value,
+            type: grade.type || gradesType,
+            evaluationType: grade.evaluationType || gradesEvalType,
+            comment: grade.comment || undefined,
+            date: new Date(grade.date || gradesDate)
+          });
+          count++;
+        }
+      }
+      setGradesInput({});
+      toast({ title: "Успех", description: `${count} оценка(и) запазена(и).` });
     } catch (err: any) {
       toast({ title: "Грешка", description: err.message, variant: "destructive" });
     }
@@ -109,46 +119,57 @@ export default function ClassDetails() {
     }
   };
 
-  const handleSaveRemark = async () => {
-    if (!selectedStudentForRemark || !remarkText.trim()) return;
-    
+  const handleSaveAllRemarks = async () => {
+    const mathSubject = 1;
+    let count = 0;
+
     try {
-      const mathSubject = 1;
-      await createRemarkMutation.mutateAsync({
-        studentId: selectedStudentForRemark,
-        subjectId: mathSubject,
-        content: remarkText
-      });
-      setSelectedStudentForRemark(null);
-      setRemarkText("");
-      toast({ title: "Успех", description: "Забележката е запазена." });
+      for (const studentId in remarksInput) {
+        const text = remarksInput[parseInt(studentId)];
+        if (text?.trim()) {
+          await createRemarkMutation.mutateAsync({
+            studentId: parseInt(studentId),
+            subjectId: mathSubject,
+            content: text
+          });
+          count++;
+        }
+      }
+      setRemarksInput({});
+      toast({ title: "Успех", description: `${count} забележка(и) запазена(и).` });
     } catch (err: any) {
       toast({ title: "Грешка", description: err.message, variant: "destructive" });
     }
   };
 
-  const handleSaveAbsence = async () => {
-    if (!selectedStudentForAbsence) {
-      toast({ title: "Грешка", description: "Изберете ученик", variant: "destructive" });
-      return;
-    }
-    
+  const handleSaveAllAbsences = async () => {
+    const mathSubject = 1;
+    let count = 0;
+
     try {
-      const mathSubject = 1;
-      await createAbsenceMutation.mutateAsync({
-        studentId: selectedStudentForAbsence,
-        subjectId: mathSubject,
-        value: absenceForm.value,
-        isExcused: absenceForm.isExcused,
-        date: absenceForm.date ? new Date(absenceForm.date) : new Date()
-      });
-      setSelectedStudentForAbsence(null);
-      setAbsenceForm({ value: "1", isExcused: false, date: new Date().toISOString().split('T')[0] });
-      toast({ title: "Успех", description: "Отсъствието е запазено." });
+      for (const studentId in absencesInput) {
+        const abs = absencesInput[parseInt(studentId)];
+        if (abs.value) {
+          await createAbsenceMutation.mutateAsync({
+            studentId: parseInt(studentId),
+            subjectId: mathSubject,
+            value: abs.value,
+            isExcused: abs.isExcused,
+            date: new Date(abs.date || absencesDate)
+          });
+          count++;
+        }
+      }
+      setAbsencesInput({});
+      toast({ title: "Успех", description: `${count} отсъствие(я) запазена(и).` });
     } catch (err: any) {
       toast({ title: "Грешка", description: err.message, variant: "destructive" });
     }
   };
+
+  const getStudentGrades = (studentId: number) => grades?.filter(g => g.studentId === studentId) || [];
+  const getStudentAbsences = (studentId: number) => absences?.filter(a => a.studentId === studentId) || [];
+  const getStudentRemarks = (studentId: number) => remarks?.filter(r => r.studentId === studentId) || [];
 
   if (!classId) return <div>Невалиден клас</div>;
   if (studentsLoading) return <div className="p-8 text-center text-slate-500">Зареждане...</div>;
@@ -176,117 +197,102 @@ export default function ClassDetails() {
             <h2 className="font-bold text-slate-900">Оценки</h2>
             <p className="text-sm text-slate-500">Нанесяне на оценки по математика</p>
           </div>
-          {selectedStudentForGrade && (
+          {Object.keys(gradesInput).length > 0 && (
             <Button 
-              onClick={handleSaveGrade}
+              onClick={handleSaveAllGrades}
               isLoading={createGradeMutation.isPending}
               size="sm"
               className="gap-1"
             >
-              <Save className="w-4 h-4" /> ЗАПАЗИ
+              <Save className="w-4 h-4" /> ЗАПАЗИ ({Object.keys(gradesInput).length})
             </Button>
           )}
         </div>
         
         <div className="p-6">
+          <div className="mb-4 p-4 bg-slate-50 rounded-lg border border-slate-200 grid grid-cols-3 gap-3">
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-slate-700">Дата</label>
+              <input
+                type="date"
+                value={gradesDate}
+                onChange={(e) => setGradesDate(e.target.value)}
+                className="w-full px-2 py-1 border border-slate-200 rounded text-sm"
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-slate-700">Тип</label>
+              <select
+                value={gradesType}
+                onChange={(e) => setGradesType(e.target.value)}
+                className="w-full px-2 py-1 border border-slate-200 rounded text-sm"
+              >
+                <option>Текуща</option>
+                <option>Срочна</option>
+                <option>Годишна</option>
+              </select>
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-slate-700">Вид</label>
+              <select
+                value={gradesEvalType}
+                onChange={(e) => setGradesEvalType(e.target.value)}
+                className="w-full px-2 py-1 border border-slate-200 rounded text-sm"
+              >
+                <option>Контролно</option>
+                <option>Устно</option>
+                <option>Домашно</option>
+                <option>Проект</option>
+                <option>Тест</option>
+              </select>
+            </div>
+          </div>
+
           {students?.length === 0 ? (
             <p className="text-center text-slate-500">Няма ученици. Добавете ученик първо.</p>
           ) : (
-            <div className="space-y-3">
-              {students?.sort((a, b) => a.number - b.number).map((student) => (
-                <div key={student.id} className={`p-4 border rounded-xl transition-all ${selectedStudentForGrade === student.id ? 'bg-blue-50 border-blue-300' : 'border-slate-200 hover:bg-slate-50'}`}>
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold">
-                        {student.firstName[0]}{student.lastName[0]}
-                      </div>
-                      <div>
-                        <p className="font-semibold text-slate-900">{student.firstName} {student.lastName}</p>
-                        <p className="text-xs text-slate-500">№{student.number}</p>
-                      </div>
-                      {student.isSen && <Badge className="ml-2"><HeartPulse className="w-3 h-3 mr-1" /> СОП</Badge>}
-                    </div>
-                    <div className="flex gap-2">
-                      {[2, 3, 4, 5, 6].map((grade) => (
-                        <button
-                          key={grade}
-                          onClick={() => {
-                            setSelectedStudentForGrade(student.id);
-                            setGradeForm({ ...gradeForm, value: grade });
-                          }}
-                          className={`w-10 h-10 rounded-lg font-bold text-sm text-white transition-all ${GRADE_COLORS[grade as keyof typeof GRADE_COLORS].button} ${selectedStudentForGrade === student.id && gradeForm.value === grade ? 'ring-2 ring-offset-2 ring-blue-500' : ''}`}
-                        >
-                          {grade}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  {selectedStudentForGrade === student.id && (
-                    <div className="mt-4 pt-4 border-t border-slate-200 space-y-3">
-                      <div className="grid grid-cols-3 gap-3">
-                        <div className="space-y-1">
-                          <label className="text-xs font-semibold text-slate-700">Дата</label>
-                          <input
-                            type="date"
-                            value={gradeForm.date}
-                            onChange={(e) => setGradeForm({ ...gradeForm, date: e.target.value })}
-                            className="w-full px-2 py-1 border border-slate-200 rounded text-sm"
-                          />
+            <div className="space-y-2">
+              {students?.sort((a, b) => a.number - b.number).map((student) => {
+                const studentGrades = getStudentGrades(student.id);
+                return (
+                  <div key={student.id} className={`p-3 border rounded-lg transition-all ${gradesInput[student.id]?.value ? 'bg-blue-50 border-blue-300' : 'border-slate-200 hover:bg-slate-50'}`}>
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2 flex-1">
+                        <div className="w-8 h-8 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold text-xs">
+                          {student.firstName[0]}{student.lastName[0]}
                         </div>
-                        <div className="space-y-1">
-                          <label className="text-xs font-semibold text-slate-700">Тип</label>
-                          <select
-                            value={gradeForm.type}
-                            onChange={(e) => setGradeForm({ ...gradeForm, type: e.target.value })}
-                            className="w-full px-2 py-1 border border-slate-200 rounded text-sm"
+                        <div className="flex-1">
+                          <p className="font-semibold text-sm text-slate-900">{student.firstName} {student.lastName}</p>
+                          <p className="text-xs text-slate-500">Оценки: {studentGrades.length}</p>
+                        </div>
+                        {student.isSen && <Badge className="ml-1"><HeartPulse className="w-2 h-2 mr-1" /> СОП</Badge>}
+                      </div>
+                      <div className="flex gap-1">
+                        {[2, 3, 4, 5, 6].map((grade) => (
+                          <button
+                            key={grade}
+                            onClick={() => setGradesInput({...gradesInput, [student.id]: {value: grade, type: gradesType, evaluationType: gradesEvalType, comment: gradesInput[student.id]?.comment || "", date: gradesDate}})}
+                            className={`w-8 h-8 rounded text-xs font-bold text-white transition-all ${GRADE_COLORS[grade as keyof typeof GRADE_COLORS].button} ${gradesInput[student.id]?.value === grade ? 'ring-2 ring-offset-2 ring-blue-500' : ''}`}
                           >
-                            <option>Текуща</option>
-                            <option>Срочна</option>
-                            <option>Годишна</option>
-                          </select>
-                        </div>
-                        <div className="space-y-1">
-                          <label className="text-xs font-semibold text-slate-700">Вид</label>
-                          <select
-                            value={gradeForm.evaluationType}
-                            onChange={(e) => setGradeForm({ ...gradeForm, evaluationType: e.target.value })}
-                            className="w-full px-2 py-1 border border-slate-200 rounded text-sm"
-                          >
-                            <option>Контролно</option>
-                            <option>Устно</option>
-                            <option>Домашно</option>
-                            <option>Проект</option>
-                            <option>Тест</option>
-                          </select>
-                        </div>
+                            {grade}
+                          </button>
+                        ))}
                       </div>
-                      <div className="space-y-1">
-                        <label className="text-xs font-semibold text-slate-700">Коментар</label>
+                    </div>
+                    
+                    {gradesInput[student.id]?.value && (
+                      <div className="mt-2 pt-2 border-t border-slate-200">
                         <textarea
-                          value={gradeForm.comment}
-                          onChange={(e) => setGradeForm({ ...gradeForm, comment: e.target.value })}
-                          placeholder="Напишете коментар..."
-                          className="w-full px-2 py-1 border border-slate-200 rounded text-sm resize-none h-16"
+                          value={gradesInput[student.id]?.comment || ""}
+                          onChange={(e) => setGradesInput({...gradesInput, [student.id]: {...gradesInput[student.id], comment: e.target.value}})}
+                          placeholder="Коментар..."
+                          className="w-full px-2 py-1 border border-slate-200 rounded text-xs resize-none h-12"
                         />
                       </div>
-                      <div className="flex gap-2">
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => {
-                            setSelectedStudentForGrade(null);
-                            setGradeForm({ value: 0, type: "Текуща", evaluationType: "Контролно", comment: "", date: new Date().toISOString().split('T')[0] });
-                          }}
-                          className="flex-1"
-                        >
-                          Отказ
-                        </Button>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              ))}
+                    )}
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>
@@ -339,16 +345,16 @@ export default function ClassDetails() {
         <div className="p-4 bg-slate-50 border-b border-slate-100 flex justify-between items-center">
           <div>
             <h2 className="font-bold text-slate-900">Отзиви / Забележки</h2>
-            <p className="text-sm text-slate-500">Добавяне на забележки за учениците</p>
+            <p className="text-sm text-slate-500">Добавяне на забележки</p>
           </div>
-          {selectedStudentForRemark && remarkText && (
+          {Object.keys(remarksInput).length > 0 && (
             <Button 
-              onClick={handleSaveRemark}
+              onClick={handleSaveAllRemarks}
               isLoading={createRemarkMutation.isPending}
               size="sm"
               className="gap-1"
             >
-              <Save className="w-4 h-4" /> ЗАПАЗИ
+              <Save className="w-4 h-4" /> ЗАПАЗИ ({Object.keys(remarksInput).length})
             </Button>
           )}
         </div>
@@ -357,37 +363,40 @@ export default function ClassDetails() {
           {students?.length === 0 ? (
             <p className="text-center text-slate-500">Няма ученици.</p>
           ) : (
-            <div className="space-y-3">
-              {students?.sort((a, b) => a.number - b.number).map((student) => (
-                <div key={student.id} className={`p-4 border rounded-xl transition-all ${selectedStudentForRemark === student.id ? 'bg-purple-50 border-purple-300' : 'border-slate-200'}`}>
-                  <button
-                    onClick={() => setSelectedStudentForRemark(selectedStudentForRemark === student.id ? null : student.id)}
-                    className="w-full text-left flex items-center justify-between"
-                  >
-                    <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold">
-                        {student.firstName[0]}{student.lastName[0]}
+            <div className="space-y-2">
+              {students?.sort((a, b) => a.number - b.number).map((student) => {
+                const studentRemarks = getStudentRemarks(student.id);
+                return (
+                  <div key={student.id} className={`p-3 border rounded-lg transition-all ${remarksInput[student.id] ? 'bg-purple-50 border-purple-300' : 'border-slate-200'}`}>
+                    <button
+                      onClick={() => setRemarksInput({...remarksInput, [student.id]: remarksInput[student.id] || ""})}
+                      className="w-full text-left flex items-center justify-between"
+                    >
+                      <div className="flex items-center gap-2 flex-1">
+                        <div className="w-8 h-8 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold text-xs">
+                          {student.firstName[0]}{student.lastName[0]}
+                        </div>
+                        <div className="flex-1">
+                          <p className="font-semibold text-sm text-slate-900">{student.firstName} {student.lastName}</p>
+                          <p className="text-xs text-slate-500">Забележки: {studentRemarks.length}</p>
+                        </div>
                       </div>
-                      <div>
-                        <p className="font-semibold text-slate-900">{student.firstName} {student.lastName}</p>
-                        <p className="text-xs text-slate-500">№{student.number}</p>
+                      <div className="text-lg text-slate-400">{remarksInput[student.id] ? '▼' : '▶'}</div>
+                    </button>
+                    
+                    {remarksInput[student.id] !== undefined && (
+                      <div className="mt-2 pt-2 border-t border-slate-200">
+                        <textarea
+                          value={remarksInput[student.id] || ""}
+                          onChange={(e) => setRemarksInput({...remarksInput, [student.id]: e.target.value})}
+                          placeholder="Напишете забележка..."
+                          className="w-full px-2 py-1 border border-slate-200 rounded text-xs resize-none h-16"
+                        />
                       </div>
-                    </div>
-                    <div className="text-2xl text-slate-400">{selectedStudentForRemark === student.id ? '▼' : '▶'}</div>
-                  </button>
-                  
-                  {selectedStudentForRemark === student.id && (
-                    <div className="mt-3 pt-3 border-t border-slate-200">
-                      <textarea
-                        value={remarkText}
-                        onChange={(e) => setRemarkText(e.target.value)}
-                        placeholder="Напишете забележка за ученика..."
-                        className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm resize-none h-20"
-                      />
-                    </div>
-                  )}
-                </div>
-              ))}
+                    )}
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>
@@ -400,86 +409,105 @@ export default function ClassDetails() {
             <h2 className="font-bold text-slate-900">Отсъствия</h2>
             <p className="text-sm text-slate-500">Отчитане на отсъствия</p>
           </div>
-          {selectedStudentForAbsence && (
+          {Object.keys(absencesInput).length > 0 && (
             <Button 
-              onClick={handleSaveAbsence}
+              onClick={handleSaveAllAbsences}
               isLoading={createAbsenceMutation.isPending}
               size="sm"
               className="gap-1"
             >
-              <Save className="w-4 h-4" /> ЗАПАЗИ
+              <Save className="w-4 h-4" /> ЗАПАЗИ ({Object.keys(absencesInput).length})
             </Button>
           )}
         </div>
         
         <div className="p-6">
+          <div className="mb-4 p-4 bg-slate-50 rounded-lg border border-slate-200">
+            <label className="text-xs font-semibold text-slate-700">Дата</label>
+            <input
+              type="date"
+              value={absencesDate}
+              onChange={(e) => setAbsencesDate(e.target.value)}
+              className="w-full px-2 py-1 border border-slate-200 rounded text-sm mt-1"
+            />
+          </div>
+
           {students?.length === 0 ? (
             <p className="text-center text-slate-500">Няма ученици.</p>
           ) : (
-            <div className="space-y-3">
-              {students?.sort((a, b) => a.number - b.number).map((student) => (
-                <div key={student.id} className={`p-4 border rounded-xl transition-all ${selectedStudentForAbsence === student.id ? 'bg-orange-50 border-orange-300' : 'border-slate-200'}`}>
-                  <button
-                    onClick={() => setSelectedStudentForAbsence(selectedStudentForAbsence === student.id ? null : student.id)}
-                    className="w-full text-left flex items-center justify-between mb-3"
-                  >
-                    <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold">
-                        {student.firstName[0]}{student.lastName[0]}
+            <div className="space-y-2">
+              {students?.sort((a, b) => a.number - b.number).map((student) => {
+                const studentAbsences = getStudentAbsences(student.id);
+                return (
+                  <div key={student.id} className={`p-3 border rounded-lg transition-all ${absencesInput[student.id]?.value ? 'bg-orange-50 border-orange-300' : 'border-slate-200 hover:bg-slate-50'}`}>
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2 flex-1">
+                        <div className="w-8 h-8 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold text-xs">
+                          {student.firstName[0]}{student.lastName[0]}
+                        </div>
+                        <div className="flex-1">
+                          <p className="font-semibold text-sm text-slate-900">{student.firstName} {student.lastName}</p>
+                          <p className="text-xs text-slate-500">Отсъствия: {studentAbsences.length}</p>
+                        </div>
                       </div>
-                      <div>
-                        <p className="font-semibold text-slate-900">{student.firstName} {student.lastName}</p>
-                        <p className="text-xs text-slate-500">№{student.number}</p>
-                      </div>
+                      <select
+                        value={absencesInput[student.id]?.value || ""}
+                        onChange={(e) => setAbsencesInput({...absencesInput, [student.id]: {...absencesInput[student.id] || {value: "", isExcused: false, date: absencesDate}, value: e.target.value}})}
+                        className="px-2 py-1 border border-slate-200 rounded text-xs"
+                      >
+                        <option value="">Няма</option>
+                        <option value="1">Цяло (1)</option>
+                        <option value="1/2">Половина (1/2)</option>
+                        <option value="1/3">Трета (1/3)</option>
+                      </select>
                     </div>
-                    <div className="text-2xl text-slate-400">{selectedStudentForAbsence === student.id ? '▼' : '▶'}</div>
-                  </button>
 
-                  {selectedStudentForAbsence === student.id && (
-                    <div className="pt-3 border-t border-slate-200 space-y-3">
-                      <div className="grid grid-cols-3 gap-3">
-                        <div className="space-y-1">
-                          <label className="text-xs font-semibold text-slate-700">Дата</label>
-                          <input
-                            type="date"
-                            value={absenceForm.date}
-                            onChange={(e) => setAbsenceForm({ ...absenceForm, date: e.target.value })}
-                            className="w-full px-2 py-1 border border-slate-200 rounded text-sm"
+                    {absencesInput[student.id]?.value && (
+                      <div className="mt-2 pt-2 border-t border-slate-200 flex items-center gap-2">
+                        <label className="flex items-center gap-2 flex-1 text-xs">
+                          <input 
+                            type="checkbox"
+                            checked={absencesInput[student.id]?.isExcused || false}
+                            onChange={(e) => setAbsencesInput({...absencesInput, [student.id]: {...absencesInput[student.id], isExcused: e.target.checked}})}
+                            className="w-3 h-3 rounded accent-primary"
                           />
-                        </div>
-                        <div className="space-y-1">
-                          <label className="text-xs font-semibold text-slate-700">Отсъствие</label>
-                          <select
-                            value={absenceForm.value}
-                            onChange={(e) => setAbsenceForm({ ...absenceForm, value: e.target.value })}
-                            className="w-full px-2 py-1 border border-slate-200 rounded text-sm"
-                          >
-                            <option value="1">1 (Цял час)</option>
-                            <option value="1/2">1/2 (Половин час)</option>
-                            <option value="1/3">1/3 (Трета час)</option>
-                          </select>
-                        </div>
-                        <div className="space-y-1">
-                          <label className="text-xs font-semibold text-slate-700">Извинено</label>
-                          <label className="flex items-center gap-2 px-2 py-1">
-                            <input 
-                              type="checkbox"
-                              checked={absenceForm.isExcused}
-                              onChange={(e) => setAbsenceForm({ ...absenceForm, isExcused: e.target.checked })}
-                              className="w-4 h-4 rounded accent-primary"
-                            />
-                            <span className="text-sm">Да</span>
-                          </label>
-                        </div>
+                          <span>Извинено</span>
+                        </label>
                       </div>
-                    </div>
-                  )}
-                </div>
-              ))}
+                    )}
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>
       </Card>
+
+      {/* ==================== STUDENT DETAILS MODAL ==================== */}
+      {viewStudentId && (
+        <Dialog isOpen={viewStudentId !== null} onClose={() => setViewStudentId(null)} title={`Детайли на ${students?.find(s => s.id === viewStudentId)?.firstName}`}>
+          <div className="space-y-4 max-h-96 overflow-y-auto">
+            <div>
+              <h3 className="font-bold text-slate-900 mb-2">Последни оценки</h3>
+              <div className="space-y-1">
+                {getStudentGrades(viewStudentId!).slice(0, 5).map(g => (
+                  <div key={g.id} className={`p-2 rounded text-sm ${GRADE_COLORS[g.value as keyof typeof GRADE_COLORS]?.bg}`}>
+                    <span className={`font-bold ${GRADE_COLORS[g.value as keyof typeof GRADE_COLORS]?.text}`}>{g.value}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+            <div>
+              <h3 className="font-bold text-slate-900 mb-2">Отсъствия</h3>
+              <p className="text-sm text-slate-600">{getStudentAbsences(viewStudentId!).length} отсъствия</p>
+            </div>
+            <div>
+              <h3 className="font-bold text-slate-900 mb-2">Забележки</h3>
+              <p className="text-sm text-slate-600">{getStudentRemarks(viewStudentId!).length} забележки</p>
+            </div>
+          </div>
+        </Dialog>
+      )}
 
       {/* Add Student Dialog */}
       <Dialog isOpen={isAddStudentOpen} onClose={() => setIsAddStudentOpen(false)} title="Добавяне на ученик">
