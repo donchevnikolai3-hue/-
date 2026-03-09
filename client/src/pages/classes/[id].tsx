@@ -7,7 +7,7 @@ import { useThemes, useCreateTheme } from "@/hooks/use-themes";
 import { useRemarks, useCreateRemark } from "@/hooks/use-remarks";
 import { useAbsences, useCreateAbsence } from "@/hooks/use-absences";
 import { Button, Card, Dialog, Input, Badge } from "@/components/ui/core";
-import { Plus, ArrowLeft, HeartPulse, Save, Eye } from "lucide-react";
+import { Plus, ArrowLeft, HeartPulse, Save } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 
 const GRADE_COLORS = {
@@ -56,9 +56,6 @@ export default function ClassDetails() {
   // States for ABSENCES - multiple entry
   const [absencesInput, setAbsencesInput] = useState<{[studentId: number]: {value: string, isExcused: boolean, date: string}}>({});
   const [absencesDate, setAbsencesDate] = useState(new Date().toISOString().split('T')[0]);
-
-  // State for viewing student details
-  const [viewStudentId, setViewStudentId] = useState<number | null>(null);
 
   const handleAddStudent = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -482,32 +479,6 @@ export default function ClassDetails() {
           )}
         </div>
       </Card>
-
-      {/* ==================== STUDENT DETAILS MODAL ==================== */}
-      {viewStudentId && (
-        <Dialog isOpen={viewStudentId !== null} onClose={() => setViewStudentId(null)} title={`Детайли на ${students?.find(s => s.id === viewStudentId)?.firstName}`}>
-          <div className="space-y-4 max-h-96 overflow-y-auto">
-            <div>
-              <h3 className="font-bold text-slate-900 mb-2">Последни оценки</h3>
-              <div className="space-y-1">
-                {getStudentGrades(viewStudentId!).slice(0, 5).map(g => (
-                  <div key={g.id} className={`p-2 rounded text-sm ${GRADE_COLORS[g.value as keyof typeof GRADE_COLORS]?.bg}`}>
-                    <span className={`font-bold ${GRADE_COLORS[g.value as keyof typeof GRADE_COLORS]?.text}`}>{g.value}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-            <div>
-              <h3 className="font-bold text-slate-900 mb-2">Отсъствия</h3>
-              <p className="text-sm text-slate-600">{getStudentAbsences(viewStudentId!).length} отсъствия</p>
-            </div>
-            <div>
-              <h3 className="font-bold text-slate-900 mb-2">Забележки</h3>
-              <p className="text-sm text-slate-600">{getStudentRemarks(viewStudentId!).length} забележки</p>
-            </div>
-          </div>
-        </Dialog>
-      )}
 
       {/* Add Student Dialog */}
       <Dialog isOpen={isAddStudentOpen} onClose={() => setIsAddStudentOpen(false)} title="Добавяне на ученик">
