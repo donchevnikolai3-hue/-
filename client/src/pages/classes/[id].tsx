@@ -542,7 +542,7 @@ export default function ClassDetails() {
 
       {/* ==================== THEMES INPUT ==================== */}
       {inputType === "themes" && (
-      <Card className="overflow-hidden">
+        <Card className="overflow-hidden">
         <div className="p-4 bg-slate-50 border-b border-slate-100 flex justify-between items-center">
           <div>
             <h2 className="font-bold text-slate-900">Теми по математика</h2>
@@ -581,11 +581,12 @@ export default function ClassDetails() {
             )}
           </div>
         </div>
-      </Card>
+        </Card>
+      )}
 
       {/* ==================== REMARKS INPUT ==================== */}
       {inputType === "remarks" && (
-      <Card className="overflow-hidden">
+        <Card className="overflow-hidden">
         <div className="p-4 bg-slate-50 border-b border-slate-100 flex justify-between items-center">
           <div>
             <h2 className="font-bold text-slate-900">Отзиви / Забележки</h2>
@@ -644,11 +645,12 @@ export default function ClassDetails() {
             </div>
           )}
         </div>
-      </Card>
+        </Card>
+      )}
 
       {/* ==================== ABSENCES INPUT ==================== */}
       {inputType === "absences" && (
-      <Card className="overflow-hidden">
+        <Card className="overflow-hidden">
         <div className="p-4 bg-slate-50 border-b border-slate-100 flex justify-between items-center">
           <div>
             <h2 className="font-bold text-slate-900">Отсъствия</h2>
@@ -726,8 +728,7 @@ export default function ClassDetails() {
             </div>
           )}
         </div>
-      </Card>
-
+        </Card>
       )}
 
       {/* Add Student Dialog */}
