@@ -45,6 +45,7 @@ export default function ClassDetails() {
 
   // States for adding students
   const [isAddStudentOpen, setIsAddStudentOpen] = useState(false);
+  const [selectedGrade, setSelectedGrade] = useState<{id: number, value: number, type: string, comment: string | null} | null>(null);
   const [studentForm, setStudentForm] = useState({ firstName: "", lastName: "", number: "", isSen: false });
 
   // States for GRADES - multiple entry
@@ -288,17 +289,21 @@ export default function ClassDetails() {
                           ) : (
                             <div className="flex flex-wrap gap-2">
                               {studentGrades.sort((a, b) => new Date(b.date || 0).getTime() - new Date(a.date || 0).getTime()).map((g) => (
-                                <div key={g.id} className={`px-3 py-1 rounded-lg text-sm font-bold text-white flex items-center gap-2 group ${GRADE_COLORS[g.value as keyof typeof GRADE_COLORS]?.button}`}>
+                                <div 
+                                  key={g.id} 
+                                  onClick={() => setSelectedGrade(g)}
+                                  className={`px-3 py-1 rounded-lg text-sm font-bold text-white flex items-center gap-2 group cursor-pointer hover:shadow-lg transition-all ${GRADE_COLORS[g.value as keyof typeof GRADE_COLORS]?.button}`}
+                                >
                                   <span>{g.value} ({g.type})</span>
                                   <button
-                                    onClick={async () => {
-                                      try {
-                                        await deleteGrade(g.id);
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      deleteGrade(g.id).then(() => {
                                         toast({ title: "Успех", description: "Оценката е изтрита." });
                                         window.location.reload();
-                                      } catch (err: any) {
+                                      }).catch((err: any) => {
                                         toast({ title: "Грешка", description: err.message, variant: "destructive" });
-                                      }
+                                      });
                                     }}
                                     className="opacity-0 group-hover:opacity-100 transition-opacity"
                                   >
@@ -730,6 +735,33 @@ export default function ClassDetails() {
         </div>
         </Card>
       )}
+
+      {/* Grade Details Dialog */}
+      <Dialog 
+        isOpen={selectedGrade !== null} 
+        onClose={() => setSelectedGrade(null)} 
+        title="Детали на оценката"
+      >
+        {selectedGrade && (
+          <div className="space-y-4">
+            <div className={`p-4 rounded-lg ${GRADE_COLORS[selectedGrade.value as keyof typeof GRADE_COLORS]?.bg}`}>
+              <div className={`text-3xl font-bold ${GRADE_COLORS[selectedGrade.value as keyof typeof GRADE_COLORS]?.text}`}>
+                {selectedGrade.value}
+              </div>
+              <p className="text-sm text-slate-600 mt-2">Тип: {selectedGrade.type}</p>
+            </div>
+            {selectedGrade.comment && (
+              <div className="border border-slate-200 rounded-lg p-4 bg-slate-50">
+                <p className="text-xs font-semibold text-slate-600 mb-1">КОМЕНТАР:</p>
+                <p className="text-slate-900">{selectedGrade.comment}</p>
+              </div>
+            )}
+            {!selectedGrade.comment && (
+              <p className="text-center text-slate-500 text-sm">Няма коментар</p>
+            )}
+          </div>
+        )}
+      </Dialog>
 
       {/* Add Student Dialog */}
       <Dialog isOpen={isAddStudentOpen} onClose={() => setIsAddStudentOpen(false)} title="Добавяне на ученик">
