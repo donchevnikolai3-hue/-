@@ -66,6 +66,9 @@ export default function ClassDetails() {
   // States for view mode (ПРЕГЛЕД)
   const [viewMode, setViewMode] = useState<"input" | "view">("input");
   const [viewTab, setViewTab] = useState<"grades" | "absences" | "remarks" | "themes">("grades");
+  
+  // States for input type selection
+  const [inputType, setInputType] = useState<"grades" | "absences" | "remarks" | "themes" | null>(null);
 
   const handleAddStudent = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -194,22 +197,35 @@ export default function ClassDetails() {
         </div>
         <div className="flex gap-2">
           <Button 
-            onClick={() => setViewMode("view")}
+            onClick={() => {setViewMode("view"); setInputType(null);}}
             variant={viewMode === "view" ? "default" : "ghost"}
             className="gap-2"
           >
             <Eye className="w-4 h-4" /> ПРЕГЛЕД
           </Button>
-          <Button 
-            onClick={() => setViewMode("input")}
-            variant={viewMode === "input" ? "default" : "ghost"}
-            className="gap-2"
-          >
-            <Plus className="w-4 h-4" /> ВЪВЕЖДАНЕ
-          </Button>
-          {viewMode === "input" && (
-            <Button onClick={() => setIsAddStudentOpen(true)} className="gap-2 shadow-md">
-              <Plus className="w-4 h-4" /> Добави ученик
+          {viewMode === "input" && !inputType ? (
+            <>
+              <Button onClick={() => setInputType("grades")} className="gap-2">+ ОЦЕНКИ</Button>
+              <Button onClick={() => setInputType("absences")} variant="outline" className="gap-2">+ ОТСЪСТВИЯ</Button>
+              <Button onClick={() => setInputType("remarks")} variant="outline" className="gap-2">+ ОТЗИВИ</Button>
+              <Button onClick={() => setInputType("themes")} variant="outline" className="gap-2">+ ТЕМИ</Button>
+              <Button onClick={() => setIsAddStudentOpen(true)} className="gap-2 shadow-md"><Plus className="w-4 h-4" /> Добави ученик</Button>
+            </>
+          ) : (
+            <>
+              <Button variant="outline" onClick={() => {setViewMode("input"); setInputType(null);}} className="gap-2">← Назад</Button>
+              {viewMode === "input" && inputType && (
+                <Button onClick={() => setIsAddStudentOpen(true)} className="gap-2 shadow-md"><Plus className="w-4 h-4" /> Добави ученик</Button>
+              )}
+            </>
+          )}
+          {viewMode === "view" || !viewMode && (
+            <Button 
+              onClick={() => {setViewMode("input"); setInputType(null);}}
+              variant={viewMode === "input" && !inputType ? "default" : "ghost"}
+              className="gap-2"
+            >
+              <Plus className="w-4 h-4" /> ВЪВЕЖДАНЕ
             </Button>
           )}
         </div>
@@ -408,10 +424,14 @@ export default function ClassDetails() {
       )}
 
       {/* ==================== INPUT MODE ==================== */}
-      {viewMode === "input" && (
-      <div className="space-y-6">
+      {viewMode === "input" && !inputType && (
+        <Card className="p-12 text-center">
+          <p className="text-slate-600 text-lg">Изберете тип данни за въвеждане</p>
+        </Card>
+      )}
 
-      {/* ==================== GRADES SECTION ==================== */}
+      {/* ==================== GRADES INPUT ==================== */}
+      {inputType === "grades" && (
       <Card className="overflow-hidden">
         <div className="p-4 bg-slate-50 border-b border-slate-100 flex justify-between items-center">
           <div>
@@ -518,8 +538,10 @@ export default function ClassDetails() {
           )}
         </div>
       </Card>
+      )}
 
-      {/* ==================== THEMES SECTION ==================== */}
+      {/* ==================== THEMES INPUT ==================== */}
+      {inputType === "themes" && (
       <Card className="overflow-hidden">
         <div className="p-4 bg-slate-50 border-b border-slate-100 flex justify-between items-center">
           <div>
@@ -561,7 +583,8 @@ export default function ClassDetails() {
         </div>
       </Card>
 
-      {/* ==================== REMARKS SECTION ==================== */}
+      {/* ==================== REMARKS INPUT ==================== */}
+      {inputType === "remarks" && (
       <Card className="overflow-hidden">
         <div className="p-4 bg-slate-50 border-b border-slate-100 flex justify-between items-center">
           <div>
@@ -623,7 +646,8 @@ export default function ClassDetails() {
         </div>
       </Card>
 
-      {/* ==================== ABSENCES SECTION ==================== */}
+      {/* ==================== ABSENCES INPUT ==================== */}
+      {inputType === "absences" && (
       <Card className="overflow-hidden">
         <div className="p-4 bg-slate-50 border-b border-slate-100 flex justify-between items-center">
           <div>
