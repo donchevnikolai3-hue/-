@@ -507,49 +507,97 @@ export default function ClassDetails() {
           {students?.length === 0 ? (
             <p className="text-center text-slate-500">Няма ученици. Добавете ученик първо.</p>
           ) : (
-            <div className="space-y-2">
-              {students?.sort((a, b) => a.number - b.number).map((student) => {
-                const studentGrades = getStudentGrades(student.id);
-                return (
-                  <div key={student.id} className={`p-3 border rounded-lg transition-all ${gradesInput[student.id]?.value ? 'bg-blue-50 border-blue-300' : 'border-slate-200 hover:bg-slate-50'}`}>
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2 flex-1">
-                        <div className="w-8 h-8 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold text-xs">
-                          {student.firstName[0]}{student.lastName[0]}
+            <>
+              {/* BULK GRADE BUTTONS */}
+              <div className="mb-4 p-3 bg-amber-50 border border-amber-200 rounded-lg">
+                <p className="text-xs font-semibold text-amber-800 mb-2">Дай на ВСИЧКИ ученици:</p>
+                <div className="flex flex-wrap gap-2">
+                  {[2, 3, 4, 5, 6].map((grade) => (
+                    <button
+                      key={grade}
+                      onClick={() => {
+                        const newInput: typeof gradesInput = {};
+                        students?.forEach((s) => {
+                          newInput[s.id] = { value: grade, type: gradesType, evaluationType: gradesEvalType, comment: gradesInput[s.id]?.comment || "", date: gradesDate };
+                        });
+                        setGradesInput(newInput);
+                      }}
+                      className={`w-10 h-10 rounded-lg text-sm font-bold text-white shadow-sm transition-all hover:scale-105 ${GRADE_COLORS[grade as keyof typeof GRADE_COLORS].button}`}
+                    >
+                      {grade}
+                    </button>
+                  ))}
+                  <button
+                    onClick={() => setGradesInput({})}
+                    className="px-3 h-10 rounded-lg text-sm font-medium bg-slate-200 text-slate-600 hover:bg-slate-300 transition-all"
+                  >
+                    ✕ Изчисти
+                  </button>
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                {students?.sort((a, b) => a.number - b.number).map((student) => {
+                  const studentGrades = getStudentGrades(student.id);
+                  return (
+                    <div key={student.id} className={`p-3 border rounded-lg transition-all ${gradesInput[student.id]?.value ? 'bg-blue-50 border-blue-300' : 'border-slate-200 hover:bg-slate-50'}`}>
+                      <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                        <div className="flex items-center gap-2 flex-1 min-w-0">
+                          <div className="w-8 h-8 shrink-0 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold text-xs">
+                            {student.firstName[0]}{student.lastName[0]}
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center gap-1 flex-wrap">
+                              <p className="font-semibold text-sm text-slate-900">{student.firstName} {student.lastName}</p>
+                              {student.isSen && (
+                                <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold bg-purple-100 text-purple-700 px-1.5 py-0.5 rounded-full">
+                                  <HeartPulse className="w-2.5 h-2.5" /> СОП
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-xs text-slate-500">Оценки: {studentGrades.length}</p>
+                          </div>
                         </div>
-                        <div className="flex-1">
-                          <p className="font-semibold text-sm text-slate-900">{student.firstName} {student.lastName}</p>
-                          <p className="text-xs text-slate-500">Оценки: {studentGrades.length}</p>
+                        <div className="flex gap-1 shrink-0">
+                          {[2, 3, 4, 5, 6].map((grade) => (
+                            <button
+                              key={grade}
+                              onClick={() => setGradesInput({...gradesInput, [student.id]: {value: grade, type: gradesType, evaluationType: gradesEvalType, comment: gradesInput[student.id]?.comment || "", date: gradesDate}})}
+                              className={`w-9 h-9 rounded text-xs font-bold text-white transition-all ${GRADE_COLORS[grade as keyof typeof GRADE_COLORS].button} ${gradesInput[student.id]?.value === grade ? 'ring-2 ring-offset-1 ring-blue-500 scale-110' : ''}`}
+                            >
+                              {grade}
+                            </button>
+                          ))}
+                          {gradesInput[student.id]?.value && (
+                            <button
+                              onClick={() => {
+                                const next = {...gradesInput};
+                                delete next[student.id];
+                                setGradesInput(next);
+                              }}
+                              className="w-9 h-9 rounded text-xs font-bold bg-slate-200 text-slate-500 hover:bg-slate-300 transition-all"
+                            >
+                              ✕
+                            </button>
+                          )}
                         </div>
-                        {student.isSen && <Badge className="ml-1"><HeartPulse className="w-2 h-2 mr-1" /> СОП</Badge>}
                       </div>
-                      <div className="flex gap-1">
-                        {[2, 3, 4, 5, 6].map((grade) => (
-                          <button
-                            key={grade}
-                            onClick={() => setGradesInput({...gradesInput, [student.id]: {value: grade, type: gradesType, evaluationType: gradesEvalType, comment: gradesInput[student.id]?.comment || "", date: gradesDate}})}
-                            className={`w-8 h-8 rounded text-xs font-bold text-white transition-all ${GRADE_COLORS[grade as keyof typeof GRADE_COLORS].button} ${gradesInput[student.id]?.value === grade ? 'ring-2 ring-offset-2 ring-blue-500' : ''}`}
-                          >
-                            {grade}
-                          </button>
-                        ))}
-                      </div>
+                      
+                      {gradesInput[student.id]?.value && (
+                        <div className="mt-2 pt-2 border-t border-slate-200">
+                          <textarea
+                            value={gradesInput[student.id]?.comment || ""}
+                            onChange={(e) => setGradesInput({...gradesInput, [student.id]: {...gradesInput[student.id], comment: e.target.value}})}
+                            placeholder="Коментар..."
+                            className="w-full px-2 py-1 border border-slate-200 rounded text-xs resize-none h-12"
+                          />
+                        </div>
+                      )}
                     </div>
-                    
-                    {gradesInput[student.id]?.value && (
-                      <div className="mt-2 pt-2 border-t border-slate-200">
-                        <textarea
-                          value={gradesInput[student.id]?.comment || ""}
-                          onChange={(e) => setGradesInput({...gradesInput, [student.id]: {...gradesInput[student.id], comment: e.target.value}})}
-                          placeholder="Коментар..."
-                          className="w-full px-2 py-1 border border-slate-200 rounded text-xs resize-none h-12"
-                        />
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
+                  );
+                })}
+              </div>
+            </>
           )}
         </div>
       </Card>
