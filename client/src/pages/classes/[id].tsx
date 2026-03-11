@@ -9,6 +9,7 @@ import { useAbsences, useCreateAbsence } from "@/hooks/use-absences";
 import { Button, Card, Dialog, Input, Badge } from "@/components/ui/core";
 import { Plus, ArrowLeft, HeartPulse, Save, Eye, Trash2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { queryClient } from "@/lib/queryClient";
 
 async function deleteGrade(gradeId: number) {
   const res = await fetch(`/api/grades/${gradeId}`, { method: "DELETE", credentials: "include" });
@@ -299,8 +300,8 @@ export default function ClassDetails() {
                                     onClick={(e) => {
                                       e.stopPropagation();
                                       deleteGrade(g.id).then(() => {
+                                        queryClient.invalidateQueries({ queryKey: ["/api/grades"] });
                                         toast({ title: "Успех", description: "Оценката е изтрита." });
-                                        window.location.reload();
                                       }).catch((err: any) => {
                                         toast({ title: "Грешка", description: err.message, variant: "destructive" });
                                       });

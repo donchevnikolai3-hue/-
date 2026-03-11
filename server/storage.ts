@@ -23,6 +23,7 @@ export interface IStorage {
   // Grades
   getGrades(studentId?: number): Promise<Grade[]>;
   createGrade(grade: InsertGrade): Promise<Grade>;
+  deleteGrade(id: number): Promise<void>;
   
   // Absences
   getAbsences(studentId?: number): Promise<Absence[]>;
@@ -85,6 +86,10 @@ export class DatabaseStorage implements IStorage {
   async createGrade(grade: InsertGrade): Promise<Grade> {
     const [newGrade] = await db.insert(grades).values(grade).returning();
     return newGrade;
+  }
+
+  async deleteGrade(id: number): Promise<void> {
+    await db.delete(grades).where(eq(grades.id, id));
   }
 
   async getAbsences(studentId?: number): Promise<Absence[]> {

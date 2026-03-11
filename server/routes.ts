@@ -167,6 +167,17 @@ export async function registerRoutes(
     }
   });
 
+  app.delete("/api/grades/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) return res.status(400).json({ message: "Невалидно ID" });
+      await storage.deleteGrade(id);
+      res.json({ success: true });
+    } catch (err) {
+      res.status(500).json({ message: "Грешка при изтриване" });
+    }
+  });
+
   // Absences
   app.get(api.absences.list.path, async (req, res) => {
     const studentId = req.query.studentId ? Number(req.query.studentId) : undefined;
