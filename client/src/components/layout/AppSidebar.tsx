@@ -1,8 +1,12 @@
 import { Link, useLocation } from "wouter";
-import { BookOpen, Users, CalendarCheck, BookMarked, Home, GraduationCap } from "lucide-react";
+import { CalendarCheck, Home, GraduationCap } from "lucide-react";
 import { cn } from "@/components/ui/core";
 
-export function AppSidebar() {
+interface AppSidebarProps {
+  onLinkClick?: () => void;
+}
+
+export function AppSidebar({ onLinkClick }: AppSidebarProps) {
   const [location] = useLocation();
 
   const links = [
@@ -11,7 +15,7 @@ export function AppSidebar() {
   ];
 
   return (
-    <aside className="w-64 bg-white border-r border-slate-200 h-screen sticky top-0 flex flex-col shadow-sm z-10">
+    <aside className="w-72 bg-white border-r border-slate-200 h-screen sticky top-0 flex flex-col shadow-sm z-10">
       <div className="p-6 flex items-center gap-3 border-b border-slate-100">
         <div className="w-10 h-10 bg-primary/10 rounded-xl flex items-center justify-center text-primary">
           <GraduationCap className="w-6 h-6" />
@@ -26,10 +30,10 @@ export function AppSidebar() {
         {links.map((link) => {
           const isActive = location === link.href || (link.href !== '/' && location.startsWith(link.href));
           return (
-            <Link key={link.href} href={link.href} className={cn(
+            <Link key={link.href} href={link.href} onClick={onLinkClick} className={cn(
               "flex items-center gap-3 px-4 py-3 rounded-xl transition-all duration-200 font-medium text-sm group",
-              isActive 
-                ? "bg-primary text-white shadow-md shadow-primary/25" 
+              isActive
+                ? "bg-primary text-white shadow-md shadow-primary/25"
                 : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
             )}>
               <link.icon className={cn("w-5 h-5 transition-transform duration-200 group-hover:scale-110", isActive ? "text-white" : "text-slate-400 group-hover:text-primary")} />

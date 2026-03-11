@@ -197,34 +197,36 @@ export default function ClassDetails() {
           <h1 className="text-3xl font-bold text-slate-900">Клас {currentClass?.name || '...'}</h1>
           <p className="text-slate-500 mt-1">Управление на оценки, теми, отзиви и отсъствия</p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button 
             onClick={() => {setViewMode("view"); setInputType(null);}}
             variant={viewMode === "view" ? "default" : "ghost"}
+            size="sm"
             className="gap-2"
           >
             <Eye className="w-4 h-4" /> ПРЕГЛЕД
           </Button>
           {viewMode === "input" && !inputType ? (
             <>
-              <Button onClick={() => setInputType("grades")} className="gap-2">+ ОЦЕНКИ</Button>
-              <Button onClick={() => setInputType("absences")} variant="outline" className="gap-2">+ ОТСЪСТВИЯ</Button>
-              <Button onClick={() => setInputType("remarks")} variant="outline" className="gap-2">+ ОТЗИВИ</Button>
-              <Button onClick={() => setInputType("themes")} variant="outline" className="gap-2">+ ТЕМИ</Button>
-              <Button onClick={() => setIsAddStudentOpen(true)} className="gap-2 shadow-md"><Plus className="w-4 h-4" /> Добави ученик</Button>
+              <Button onClick={() => setInputType("grades")} size="sm" className="gap-1">+ ОЦЕНКИ</Button>
+              <Button onClick={() => setInputType("absences")} size="sm" variant="outline" className="gap-1">+ ОТСЪСТВИЯ</Button>
+              <Button onClick={() => setInputType("remarks")} size="sm" variant="outline" className="gap-1">+ ОТЗИВИ</Button>
+              <Button onClick={() => setInputType("themes")} size="sm" variant="outline" className="gap-1">+ ТЕМИ</Button>
+              <Button onClick={() => setIsAddStudentOpen(true)} size="sm" className="gap-1 shadow-md"><Plus className="w-3 h-3" /> Ученик</Button>
             </>
           ) : (
             <>
-              <Button variant="outline" onClick={() => {setViewMode("input"); setInputType(null);}} className="gap-2">← Назад</Button>
+              <Button variant="outline" size="sm" onClick={() => {setViewMode("input"); setInputType(null);}} className="gap-2">← Назад</Button>
               {viewMode === "input" && inputType && (
-                <Button onClick={() => setIsAddStudentOpen(true)} className="gap-2 shadow-md"><Plus className="w-4 h-4" /> Добави ученик</Button>
+                <Button onClick={() => setIsAddStudentOpen(true)} size="sm" className="gap-1 shadow-md"><Plus className="w-3 h-3" /> Ученик</Button>
               )}
             </>
           )}
-          {viewMode === "view" || !viewMode && (
+          {viewMode === "view" && (
             <Button 
               onClick={() => {setViewMode("input"); setInputType(null);}}
-              variant={viewMode === "input" && !inputType ? "default" : "ghost"}
+              size="sm"
+              variant="outline"
               className="gap-2"
             >
               <Plus className="w-4 h-4" /> ВЪВЕЖДАНЕ
@@ -293,23 +295,27 @@ export default function ClassDetails() {
                                 <div 
                                   key={g.id} 
                                   onClick={() => setSelectedGrade(g)}
-                                  className={`px-3 py-1 rounded-lg text-sm font-bold text-white flex items-center gap-2 group cursor-pointer hover:shadow-lg transition-all ${GRADE_COLORS[g.value as keyof typeof GRADE_COLORS]?.button}`}
+                                  className={`px-3 py-2 rounded-lg text-sm font-bold text-white flex flex-col group cursor-pointer hover:shadow-lg transition-all min-w-[60px] ${GRADE_COLORS[g.value as keyof typeof GRADE_COLORS]?.button}`}
                                 >
-                                  <span>{g.value} ({g.type})</span>
-                                  <button
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      deleteGrade(g.id).then(() => {
-                                        queryClient.invalidateQueries({ queryKey: ["/api/grades"] });
-                                        toast({ title: "Успех", description: "Оценката е изтрита." });
-                                      }).catch((err: any) => {
-                                        toast({ title: "Грешка", description: err.message, variant: "destructive" });
-                                      });
-                                    }}
-                                    className="opacity-0 group-hover:opacity-100 transition-opacity"
-                                  >
-                                    <Trash2 className="w-3 h-3" />
-                                  </button>
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="text-base">{g.value}</span>
+                                    <button
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        deleteGrade(g.id).then(() => {
+                                          queryClient.invalidateQueries({ queryKey: ["/api/grades"] });
+                                          toast({ title: "Успех", description: "Оценката е изтрита." });
+                                        }).catch((err: any) => {
+                                          toast({ title: "Грешка", description: err.message, variant: "destructive" });
+                                        });
+                                      }}
+                                      className="opacity-0 group-hover:opacity-100 transition-opacity"
+                                    >
+                                      <Trash2 className="w-3 h-3" />
+                                    </button>
+                                  </div>
+                                  <span className="text-[10px] font-normal opacity-90">{g.type}</span>
+                                  <span className="text-[10px] font-normal opacity-80">{g.date ? new Date(g.date).toLocaleDateString('bg-BG', {day:'2-digit', month:'2-digit', year:'2-digit'}) : ''}</span>
                                 </div>
                               ))}
                             </div>
@@ -349,9 +355,11 @@ export default function ClassDetails() {
                           ) : (
                             <div className="flex flex-wrap gap-2">
                               {studentAbsences.sort((a, b) => new Date(b.date || 0).getTime() - new Date(a.date || 0).getTime()).map((a) => (
-                                <Badge key={a.id} variant="secondary" className="text-xs">
-                                  {a.value} {a.isExcused ? "✓" : ""}
-                                </Badge>
+                                <div key={a.id} className={`flex flex-col px-3 py-2 rounded-lg border text-xs min-w-[70px] ${a.isExcused ? 'bg-green-50 border-green-200 text-green-800' : 'bg-red-50 border-red-200 text-red-800'}`}>
+                                  <span className="font-bold text-sm">{a.value} {a.isExcused ? "✓" : "✗"}</span>
+                                  <span className="text-[10px] opacity-70">{a.isExcused ? "Извинено" : "Неизвинено"}</span>
+                                  <span className="text-[10px] opacity-70">{a.date ? new Date(a.date).toLocaleDateString('bg-BG', {day:'2-digit', month:'2-digit', year:'2-digit'}) : ''}</span>
+                                </div>
                               ))}
                             </div>
                           )}
@@ -390,8 +398,9 @@ export default function ClassDetails() {
                           ) : (
                             <div className="space-y-2">
                               {studentRemarks.sort((a, b) => new Date(b.date || 0).getTime() - new Date(a.date || 0).getTime()).map((r) => (
-                                <div key={r.id} className="bg-slate-50 p-2 rounded text-sm text-slate-700 italic">
-                                  "{r.content}"
+                                <div key={r.id} className="bg-amber-50 border border-amber-200 p-3 rounded-lg">
+                                  <p className="text-sm text-slate-700 italic">"{r.content}"</p>
+                                  <p className="text-[11px] text-slate-400 mt-1">{r.date ? new Date(r.date).toLocaleDateString('bg-BG', {day:'2-digit', month:'long', year:'numeric'}) : ''}</p>
                                 </div>
                               ))}
                             </div>
