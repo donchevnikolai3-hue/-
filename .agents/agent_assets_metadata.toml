@@ -1,0 +1,8 @@
+uploads = []
+generated = []
+
+[[outputs]]
+id = "tvNAtKIfrOQsWOq0d2N48"
+uri = "file://ednevnik.tar.gz"
+type = "unspecified"
+title = "Е-Дневник — пълен изходен код"
