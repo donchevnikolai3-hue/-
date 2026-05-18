@@ -11,6 +11,14 @@ import { Plus, Check, ChevronLeft, Info, HeartPulse, Trash2, Settings, Eye } fro
 import { useToast } from "@/hooks/use-toast";
 import { queryClient } from "@/lib/queryClient";
 
+/* ─── date formatter ──────────────────────────────────── */
+function fmtDate(d: string | Date | null | undefined): string {
+  if (!d) return "—";
+  const dt = new Date(d);
+  if (isNaN(dt.getTime())) return "—";
+  return dt.toLocaleDateString("bg-BG", { day: "2-digit", month: "2-digit", year: "numeric" });
+}
+
 /* ─── helpers ─────────────────────────────────────────── */
 async function apiFetch(url: string, method = "DELETE") {
   const res = await fetch(url, { method, credentials: "include" });

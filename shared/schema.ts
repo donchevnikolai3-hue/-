@@ -61,6 +61,7 @@ export const themes = pgTable("themes", {
   classId: integer("class_id").notNull(),
   title: text("title").notNull(),
   description: text("description"),
+  date: timestamp("date").defaultNow(),
 });
 
 export const insertClassSchema = createInsertSchema(classes).omit({ id: true });
