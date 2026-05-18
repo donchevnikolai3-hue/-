@@ -381,7 +381,6 @@ export default function ClassDetails() {
                 <th className="px-4 py-2 w-1/3">Ученик</th>
                 <th className="px-4 py-2">Оценка</th>
                 <th className="px-4 py-2 hidden sm:table-cell">Коментар</th>
-                <th className="px-4 py-2 hidden md:table-cell">Минали оценки</th>
               </tr></thead>
               <tbody className="divide-y divide-gray-100">
                 {sorted.map((s) => {
@@ -409,16 +408,6 @@ export default function ClassDetails() {
                       </td>
                       <td className="px-4 py-2.5 hidden sm:table-cell">
                         {sel ? <input type="text" value={gradesInput[s.id]?.comment || ""} onChange={(e) => setGradesInput({...gradesInput, [s.id]: {...gradesInput[s.id], comment: e.target.value}})} placeholder="Коментар..." className="w-full border border-gray-200 rounded px-2 py-1 text-xs focus:outline-none focus:ring-1 focus:ring-[#1a3a6a]" /> : <span className="text-gray-300 text-xs">—</span>}
-                      </td>
-                      <td className="px-4 py-2.5 hidden md:table-cell">
-                        <div className="flex flex-wrap gap-1">
-                          {sg(s.id).slice(0,6).map((pg) => (
-                            <button key={pg.id} onClick={() => setSelectedGradeDetail(pg)} title={pg.type}
-                              style={{ background: GC[pg.value as keyof typeof GC]?.bg, color: GC[pg.value as keyof typeof GC]?.text }}
-                              className="w-6 h-6 rounded text-[11px] font-bold hover:opacity-80 transition-opacity">{pg.value}</button>
-                          ))}
-                          {sg(s.id).length === 0 && <span className="text-gray-300 text-xs">—</span>}
-                        </div>
                       </td>
                     </tr>
                   );
