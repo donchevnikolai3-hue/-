@@ -205,6 +205,17 @@ export async function registerRoutes(
     }
   });
 
+  app.delete("/api/absences/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) return res.status(400).json({ message: "Невалидно ID" });
+      await storage.deleteAbsence(id);
+      res.json({ success: true });
+    } catch (err) {
+      res.status(500).json({ message: "Грешка при изтриване" });
+    }
+  });
+
   app.put(api.absences.update.path, async (req, res) => {
     try {
       const input = api.absences.update.input.parse(req.body);
@@ -245,6 +256,17 @@ export async function registerRoutes(
         });
       }
       res.status(500).json({ message: "Internal Error" });
+    }
+  });
+
+  app.delete("/api/remarks/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) return res.status(400).json({ message: "Невалидно ID" });
+      await storage.deleteRemark(id);
+      res.json({ success: true });
+    } catch (err) {
+      res.status(500).json({ message: "Грешка при изтриване" });
     }
   });
 
@@ -295,6 +317,17 @@ export async function registerRoutes(
         });
       }
       res.status(500).json({ message: "Internal Error" });
+    }
+  });
+
+  app.delete("/api/themes/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) return res.status(400).json({ message: "Невалидно ID" });
+      await storage.deleteTheme(id);
+      res.json({ success: true });
+    } catch (err) {
+      res.status(500).json({ message: "Грешка при изтриване" });
     }
   });
 

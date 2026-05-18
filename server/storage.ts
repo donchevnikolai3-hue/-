@@ -33,6 +33,10 @@ export interface IStorage {
   // Remarks
   getRemarks(studentId?: number): Promise<Remark[]>;
   createRemark(remark: InsertRemark): Promise<Remark>;
+  deleteRemark(id: number): Promise<void>;
+  
+  // Absences (delete)
+  deleteAbsence(id: number): Promise<void>;
   
   // Tests
   getTests(): Promise<Test[]>;
@@ -41,6 +45,7 @@ export interface IStorage {
   // Themes
   getThemes(classId?: number): Promise<Theme[]>;
   createTheme(theme: InsertTheme): Promise<Theme>;
+  deleteTheme(id: number): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -126,6 +131,14 @@ export class DatabaseStorage implements IStorage {
     return newRemark;
   }
 
+  async deleteRemark(id: number): Promise<void> {
+    await db.delete(remarks).where(eq(remarks.id, id));
+  }
+
+  async deleteAbsence(id: number): Promise<void> {
+    await db.delete(absences).where(eq(absences.id, id));
+  }
+
   async getTests(): Promise<Test[]> {
     return await db.select().from(tests);
   }
@@ -146,6 +159,10 @@ export class DatabaseStorage implements IStorage {
   async createTheme(theme: InsertTheme): Promise<Theme> {
     const [newTheme] = await db.insert(themes).values(theme).returning();
     return newTheme;
+  }
+
+  async deleteTheme(id: number): Promise<void> {
+    await db.delete(themes).where(eq(themes.id, id));
   }
 }
 
