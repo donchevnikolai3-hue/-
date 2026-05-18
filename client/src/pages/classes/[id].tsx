@@ -617,20 +617,24 @@ export default function ClassDetails() {
                     {s.isSen && <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold bg-purple-100 text-purple-700 px-1 py-0.5 rounded-sm"><HeartPulse className="w-2.5 h-2.5" />СОП</span>}
                   </div>
 
-                  <div className="p-4 grid grid-cols-1 md:grid-cols-3 gap-4">
+                  <div className="p-4 space-y-3">
                     {/* Grades */}
                     <div>
                       <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Оценки ({sGrades.length})</p>
                       {sGrades.length === 0 ? <p className="text-xs text-gray-300">—</p> : (
-                        <div className="flex flex-wrap gap-1.5">
+                        <div className="space-y-1">
                           {sGrades.sort((a,b)=>new Date(b.date||0).getTime()-new Date(a.date||0).getTime()).map((g) => (
-                            <div key={g.id} className="group relative">
-                              <button onClick={() => setSelectedGradeDetail(g)} title={`${g.type} — ${g.date ? new Date(g.date).toLocaleDateString('bg-BG') : ''}`}
-                                style={{ background: GC[g.value as keyof typeof GC]?.bg, color: GC[g.value as keyof typeof GC]?.text }}
-                                className="w-8 h-8 rounded text-sm font-bold hover:opacity-80 transition-opacity">{g.value}</button>
+                            <div key={g.id} className="group flex items-center gap-2 px-2 py-1.5 rounded border border-gray-100 bg-gray-50 hover:bg-gray-100 transition-colors">
+                              <span style={{ background: GC[g.value as keyof typeof GC]?.bg, color: GC[g.value as keyof typeof GC]?.text }}
+                                className="w-7 h-7 rounded text-sm font-bold flex items-center justify-center shrink-0">{g.value}</span>
+                              <div className="flex-1 min-w-0">
+                                <span className="text-xs font-medium text-gray-700">{g.type}</span>
+                                {g.comment && <span className="text-[10px] text-gray-400 ml-1">— {g.comment}</span>}
+                              </div>
+                              <span className="text-[10px] text-gray-400 shrink-0 bg-white border border-gray-200 rounded px-1.5 py-0.5">{fmtDate(g.date)}</span>
                               <button onClick={() => doDelete(() => delGrade(g.id), ["/api/grades"], "Оценката е изтрита.")}
-                                className="absolute -top-1.5 -right-1.5 w-4 h-4 bg-red-500 text-white rounded-full text-[9px] items-center justify-center hidden group-hover:flex">
-                                <Trash2 className="w-2.5 h-2.5" />
+                                className="opacity-0 group-hover:opacity-100 text-red-400 hover:text-red-600 transition-all shrink-0" title="Изтрий">
+                                <Trash2 className="w-3 h-3" />
                               </button>
                             </div>
                           ))}
@@ -644,10 +648,12 @@ export default function ClassDetails() {
                       {sAbsences.length === 0 ? <p className="text-xs text-gray-300">—</p> : (
                         <div className="space-y-1">
                           {sAbsences.sort((a,b)=>new Date(b.date||0).getTime()-new Date(a.date||0).getTime()).map((a) => (
-                            <div key={a.id} className={`flex items-center justify-between px-2 py-1 rounded text-xs border group ${a.isExcused ? "bg-green-50 border-green-200 text-green-800" : "bg-red-50 border-red-200 text-red-800"}`}>
-                              <span className="font-semibold">{a.value} {a.isExcused ? "Уважително" : "Неуважително"}</span>
+                            <div key={a.id} className={`group flex items-center gap-2 px-2 py-1.5 rounded border text-xs ${a.isExcused ? "bg-green-50 border-green-200 text-green-800" : a.value === "1/3" ? "bg-orange-50 border-orange-200 text-orange-800" : "bg-red-50 border-red-200 text-red-800"}`}>
+                              <span className="font-bold shrink-0">{a.value}</span>
+                              <span className="flex-1 font-medium">{a.value === "1/3" ? "Закъснение" : a.isExcused ? "Уважително" : "Неуважително"}</span>
+                              <span className="text-[10px] opacity-60 shrink-0 bg-white/60 rounded px-1.5 py-0.5">{fmtDate(a.date)}</span>
                               <button onClick={() => doDelete(() => delAbsence(a.id), ["/api/absences"], "Отсъствието е изтрито.")}
-                                className="opacity-0 group-hover:opacity-100 text-red-500 hover:text-red-700 transition-all ml-2" title="Изтрий">
+                                className="opacity-0 group-hover:opacity-100 text-red-500 hover:text-red-700 transition-all shrink-0" title="Изтрий">
                                 <Trash2 className="w-3 h-3" />
                               </button>
                             </div>
@@ -662,10 +668,11 @@ export default function ClassDetails() {
                       {sRemarks.length === 0 ? <p className="text-xs text-gray-300">—</p> : (
                         <div className="space-y-1">
                           {sRemarks.map((r) => (
-                            <div key={r.id} className="flex items-start justify-between gap-2 px-2 py-1.5 rounded text-xs border border-amber-200 bg-amber-50 text-gray-600 group italic">
-                              <span className="flex-1">„{r.content}"</span>
+                            <div key={r.id} className="group flex items-start gap-2 px-2 py-1.5 rounded border border-amber-200 bg-amber-50 text-xs">
+                              <span className="flex-1 text-gray-700 italic">„{r.content}"</span>
+                              <span className="text-[10px] text-gray-400 shrink-0 bg-white/60 rounded px-1.5 py-0.5 mt-0.5">{fmtDate(r.date)}</span>
                               <button onClick={() => doDelete(() => delRemark(r.id), ["/api/remarks"], "Забележката е изтрита.")}
-                                className="opacity-0 group-hover:opacity-100 shrink-0 text-red-400 hover:text-red-600 transition-all" title="Изтрий">
+                                className="opacity-0 group-hover:opacity-100 shrink-0 text-red-400 hover:text-red-600 transition-all mt-0.5" title="Изтрий">
                                 <Trash2 className="w-3 h-3" />
                               </button>
                             </div>
@@ -688,9 +695,10 @@ export default function ClassDetails() {
               {themes?.length === 0 ? <p className="text-xs text-gray-300">Няма добавени теми.</p> : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
                   {themes?.map((t, i) => (
-                    <div key={t.id} className="flex items-center gap-2 px-3 py-2 bg-blue-50 border border-blue-100 rounded text-sm text-gray-700 group">
-                      <span className="text-gray-400 text-xs shrink-0">{i+1}.</span>
-                      <span className="flex-1 text-xs">{t.title}</span>
+                    <div key={t.id} className="group flex items-center gap-2 px-3 py-2 bg-blue-50 border border-blue-100 rounded text-xs text-gray-700">
+                      <span className="text-gray-400 shrink-0">{i+1}.</span>
+                      <span className="flex-1">{t.title}</span>
+                      <span className="text-[10px] text-gray-400 shrink-0 bg-white/60 rounded px-1.5 py-0.5">{fmtDate((t as any).date)}</span>
                       <button onClick={() => doDelete(() => delTheme(t.id), ["/api/themes"], "Темата е изтрита.")}
                         className="opacity-0 group-hover:opacity-100 text-red-400 hover:text-red-600 transition-all shrink-0" title="Изтрий">
                         <Trash2 className="w-3 h-3" />
