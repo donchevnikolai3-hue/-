@@ -5,65 +5,41 @@ import { api } from "@shared/routes";
 import { z } from "zod";
 
 async function seedDatabase() {
+  const { db } = await import('./db');
+  const schema = await import('@shared/schema');
+  const { SEED_CLASSES, SEED_STUDENTS } = await import('./seed-data');
+
+  // Seed subjects
   const existingSubjects = await storage.getSubjects();
   if (existingSubjects.length === 0) {
-    const [db] = await Promise.all([
-      import('./db').then(m => m.db)
-    ]);
-    const { subjects } = await import('@shared/schema');
-    
-    // Добавяме САМО Математика
-    await db.insert(subjects).values([
-      { name: "Математика" }
-    ]);
+    await db.insert(schema.subjects).values([{ name: "Математика" }]);
   }
-  
-  // Добавяме теми по математика при първи път
-  const existingThemes = await storage.getThemes();
-  if (existingThemes.length === 0) {
-    const [db] = await Promise.all([
-      import('./db').then(m => m.db)
-    ]);
-    const { themes } = await import('@shared/schema');
-    const classes = await storage.getClasses();
-    
-    // Намираме 5-ти и 6-ти клас по ID
-    const class5 = classes.find(c => c.name.includes('5'));
-    const class6 = classes.find(c => c.name.includes('6'));
-    
-    const themesToAdd = [];
-    
-    if (class5) {
-      // Теми за 5-ти клас
-      themesToAdd.push(
-        { classId: class5.id, title: "Входно ниво" },
-        { classId: class5.id, title: "Число. Цифра. Брой" },
-        { classId: class5.id, title: "Събиране и изваждане до 10" },
-        { classId: class5.id, title: "Събиране и изваждане до 20" },
-        { classId: class5.id, title: "Събиране и изваждане до 100" },
-        { classId: class5.id, title: "Естествени числа до 100" },
-        { classId: class5.id, title: "Умножение и деление" },
-        { classId: class5.id, title: "Таблица за умножение" }
-      );
-    }
-    
-    if (class6) {
-      // Теми за 6-ти клас
-      themesToAdd.push(
-        { classId: class6.id, title: "Входно ниво" },
-        { classId: class6.id, title: "Числата до 1000" },
-        { classId: class6.id, title: "Събиране и изваждане до 1000" },
-        { classId: class6.id, title: "Умножение на числа до 1000" },
-        { classId: class6.id, title: "Деление на числа до 1000" },
-        { classId: class6.id, title: "Дроби" },
-        { classId: class6.id, title: "Десетични числа" },
-        { classId: class6.id, title: "Мерни единици" },
-        { classId: class6.id, title: "Геометрия" }
-      );
-    }
-    
-    if (themesToAdd.length > 0) {
-      await db.insert(themes).values(themesToAdd);
+
+  // Seed classes and students
+  const existingClasses = await storage.getClasses();
+  if (existingClasses.length === 0) {
+    // Insert classes
+    const insertedClasses = await db.insert(schema.classes)
+      .values(SEED_CLASSES.map(name => ({ name })))
+      .returning();
+
+    // Build name → id map
+    const classMap: Record<string, number> = {};
+    insertedClasses.forEach(c => { classMap[c.name] = c.id; });
+
+    // Insert students
+    const studentRows = SEED_STUDENTS
+      .filter(s => classMap[s.className])
+      .map(s => ({
+        firstName: s.firstName,
+        lastName: s.lastName || '-',
+        number: s.number,
+        classId: classMap[s.className],
+        isSen: s.isSen,
+      }));
+
+    if (studentRows.length > 0) {
+      await db.insert(schema.students).values(studentRows);
     }
   }
 }
@@ -75,6 +51,25 @@ export async function registerRoutes(
 
   // Seed database initially
   seedDatabase().catch(console.error);
+
+  // Temporary bulk import endpoint (for prod sync)
+  app.post("/api/admin/import", async (req, res) => {
+    try {
+      const { classes: cls, students: stu, subjects: subj, grades: gr, absences: abs, remarks: rem, themes: th } = req.body;
+      const { db } = await import('./db');
+      const schema = await import('@shared/schema');
+      if (subj?.length) await db.insert(schema.subjects).values(subj).onConflictDoNothing();
+      if (cls?.length) await db.insert(schema.classes).values(cls).onConflictDoNothing();
+      if (stu?.length) await db.insert(schema.students).values(stu).onConflictDoNothing();
+      if (gr?.length) await db.insert(schema.grades).values(gr).onConflictDoNothing();
+      if (abs?.length) await db.insert(schema.absences).values(abs).onConflictDoNothing();
+      if (rem?.length) await db.insert(schema.remarks).values(rem).onConflictDoNothing();
+      if (th?.length) await db.insert(schema.themes).values(th).onConflictDoNothing();
+      res.json({ success: true });
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
 
   // Classes
   app.get(api.classes.list.path, async (req, res) => {
