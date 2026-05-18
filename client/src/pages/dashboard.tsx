@@ -1,22 +1,21 @@
 import { useState } from "react";
 import { Link } from "wouter";
 import { useClasses, useCreateClass } from "@/hooks/use-classes";
-import { Button, Card, Dialog, Input } from "@/components/ui/core";
-import { Users, Plus, BookOpen, ChevronRight } from "lucide-react";
+import { Button, Dialog, Input } from "@/components/ui/core";
+import { Plus, GraduationCap, ChevronRight, Users } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 
 export default function Dashboard() {
   const { data: classes, isLoading } = useClasses();
   const createClassMutation = useCreateClass();
   const { toast } = useToast();
-  
+
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [newClassName, setNewClassName] = useState("");
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newClassName.trim()) return;
-    
     try {
       await createClassMutation.mutateAsync({ name: newClassName });
       setNewClassName("");
@@ -27,65 +26,114 @@ export default function Dashboard() {
     }
   };
 
-  if (isLoading) return <div className="p-8 text-center text-slate-500 font-medium">Зареждане на класовете...</div>;
+  if (isLoading)
+    return (
+      <div className="flex items-center justify-center h-48 text-gray-500 text-sm">
+        Зареждане...
+      </div>
+    );
 
   return (
-    <div className="space-y-8">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+    <div className="space-y-6">
+      {/* Page header */}
+      <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-3xl font-bold text-slate-900">Моите класове</h1>
-          <p className="text-slate-500 mt-1">Изберете клас, за да прегледате или нанесете оценки, отсъствия и забележки.</p>
+          <h1 className="text-xl font-bold text-[#1a3a6a]">Информационно табло</h1>
+          <p className="text-sm text-gray-500 mt-0.5">
+            Добре дошли в електронния дневник на НЕИСПУО
+          </p>
         </div>
-        <Button onClick={() => setIsAddOpen(true)} className="gap-2 shadow-lg shadow-primary/20 hover:-translate-y-0.5 transition-transform">
-          <Plus className="w-4 h-4" /> Създай нов клас
-        </Button>
+        <button
+          onClick={() => setIsAddOpen(true)}
+          data-testid="button-add-class"
+          className="flex items-center gap-1.5 px-4 py-2 bg-[#1a3a6a] text-white text-sm font-medium rounded hover:bg-[#162f57] transition-colors"
+        >
+          <Plus className="w-4 h-4" />
+          Нов клас
+        </button>
       </div>
 
-      {classes?.length === 0 ? (
-        <Card className="p-12 text-center border-dashed border-2 border-slate-200 bg-transparent">
-          <div className="w-16 h-16 bg-slate-100 rounded-2xl flex items-center justify-center mx-auto mb-4 text-slate-400">
-            <BookOpen className="w-8 h-8" />
+      {/* Stats row */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        {[
+          { label: "Класове", value: classes?.length ?? 0, color: "bg-blue-50 text-[#1a3a6a]" },
+          { label: "Учебна година", value: `${new Date().getFullYear() - 1}/${new Date().getFullYear()}`, color: "bg-green-50 text-green-700" },
+          { label: "Предмет", value: "Математика", color: "bg-amber-50 text-amber-700" },
+          { label: "Система", value: "НЕИСПУО", color: "bg-purple-50 text-purple-700" },
+        ].map((s) => (
+          <div key={s.label} className={`rounded-lg p-4 ${s.color} bg-opacity-60`}>
+            <p className="text-xs font-medium opacity-70 uppercase tracking-wide">{s.label}</p>
+            <p className="text-lg font-bold mt-1">{s.value}</p>
           </div>
-          <h3 className="text-lg font-bold text-slate-700 mb-2">Няма добавени класове</h3>
-          <p className="text-slate-500 mb-6">Започнете като създадете първия си клас.</p>
-          <Button onClick={() => setIsAddOpen(true)}>Създай клас</Button>
-        </Card>
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {classes?.map((cls) => (
-            <Link key={cls.id} href={`/classes/${cls.id}`} className="block group">
-              <Card className="p-6 h-full card-hover bg-white border border-slate-100 shadow-sm relative overflow-hidden">
-                <div className="absolute top-0 right-0 w-32 h-32 bg-primary/5 rounded-bl-full -mr-10 -mt-10 transition-transform group-hover:scale-110" />
-                <div className="flex items-center justify-between mb-4 relative">
-                  <div className="w-12 h-12 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
-                    <Users className="w-6 h-6" />
+        ))}
+      </div>
+
+      {/* Classes section */}
+      <div>
+        <div className="flex items-center gap-2 mb-3">
+          <Users className="w-4 h-4 text-gray-400" />
+          <h2 className="text-sm font-semibold text-gray-700 uppercase tracking-wide">
+            Моите дневници
+          </h2>
+        </div>
+
+        {classes?.length === 0 ? (
+          <div className="bg-white rounded-lg border border-dashed border-gray-300 p-12 text-center">
+            <GraduationCap className="w-10 h-10 text-gray-300 mx-auto mb-3" />
+            <p className="text-gray-500 text-sm mb-4">Няма добавени класове</p>
+            <button
+              onClick={() => setIsAddOpen(true)}
+              className="px-4 py-2 bg-[#1a3a6a] text-white text-sm rounded hover:bg-[#162f57] transition-colors"
+            >
+              Добави клас
+            </button>
+          </div>
+        ) : (
+          <div className="bg-white rounded-lg border border-gray-200 divide-y divide-gray-100">
+            {classes?.map((cls) => (
+              <Link
+                key={cls.id}
+                href={`/classes/${cls.id}`}
+                data-testid={`link-class-${cls.id}`}
+                className="flex items-center justify-between px-4 py-3 hover:bg-blue-50 transition-colors group"
+              >
+                <div className="flex items-center gap-3">
+                  <div className="w-8 h-8 rounded bg-blue-100 flex items-center justify-center">
+                    <GraduationCap className="w-4 h-4 text-[#1a3a6a]" />
                   </div>
-                  <div className="bg-slate-100 text-slate-600 text-xs font-bold px-3 py-1 rounded-full flex items-center gap-1 group-hover:bg-primary group-hover:text-white transition-colors">
-                    Влез <ChevronRight className="w-3 h-3" />
+                  <div>
+                    <p className="font-semibold text-gray-800 group-hover:text-[#1a3a6a] transition-colors">
+                      {cls.name}
+                    </p>
+                    <p className="text-xs text-gray-400">Математика · Дневник</p>
                   </div>
                 </div>
-                <h3 className="text-2xl font-bold text-slate-800 relative">{cls.name}</h3>
-                <p className="text-slate-500 text-sm mt-1">Кликнете за списък с ученици</p>
-              </Card>
-            </Link>
-          ))}
-        </div>
-      )}
+                <ChevronRight className="w-4 h-4 text-gray-300 group-hover:text-[#1a3a6a] transition-colors" />
+              </Link>
+            ))}
+          </div>
+        )}
+      </div>
 
-      <Dialog isOpen={isAddOpen} onClose={() => setIsAddOpen(false)} title="Създаване на клас">
+      <Dialog isOpen={isAddOpen} onClose={() => setIsAddOpen(false)} title="Добавяне на клас">
         <form onSubmit={handleCreate} className="space-y-4">
-          <div className="space-y-2">
-            <label className="text-sm font-semibold text-slate-700">Име на класа (напр. 10 А)</label>
-            <Input 
+          <div className="space-y-1">
+            <label className="text-sm font-medium text-gray-700">Наименование (напр. 10 А)</label>
+            <Input
               value={newClassName}
               onChange={(e) => setNewClassName(e.target.value)}
-              placeholder="Въведете име..."
+              placeholder="Въведете наименование..."
               autoFocus
+              data-testid="input-class-name"
             />
           </div>
-          <div className="flex justify-end gap-3 pt-4 border-t border-slate-100">
-            <Button variant="ghost" type="button" onClick={() => setIsAddOpen(false)}>Отказ</Button>
-            <Button type="submit" isLoading={createClassMutation.isPending}>Запази</Button>
+          <div className="flex justify-end gap-2 pt-3 border-t border-gray-100">
+            <Button variant="ghost" type="button" onClick={() => setIsAddOpen(false)}>
+              Отказ
+            </Button>
+            <Button type="submit" isLoading={createClassMutation.isPending}>
+              Запази
+            </Button>
           </div>
         </form>
       </Dialog>

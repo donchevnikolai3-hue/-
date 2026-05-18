@@ -9,70 +9,64 @@
     --font-sans: 'Inter', sans-serif;
     --font-display: 'Outfit', sans-serif;
 
-    /* Clean, professional blue/white palette for a school diary */
-    --background: 210 40% 98%;
-    --foreground: 222 47% 11%;
+    --background: 210 20% 96%;
+    --foreground: 220 25% 15%;
 
     --card: 0 0% 100%;
-    --card-foreground: 222 47% 11%;
+    --card-foreground: 220 25% 15%;
 
     --popover: 0 0% 100%;
-    --popover-foreground: 222 47% 11%;
+    --popover-foreground: 220 25% 15%;
 
-    --primary: 221 83% 53%;
-    --primary-foreground: 210 40% 98%;
+    --primary: 218 62% 26%;
+    --primary-foreground: 0 0% 100%;
 
-    --secondary: 210 40% 96.1%;
-    --secondary-foreground: 222 47% 11.2%;
+    --secondary: 210 20% 94%;
+    --secondary-foreground: 220 25% 20%;
 
-    --muted: 210 40% 96.1%;
-    --muted-foreground: 215.4 16.3% 46.9%;
+    --muted: 210 20% 93%;
+    --muted-foreground: 215 14% 48%;
 
-    --accent: 210 40% 96.1%;
-    --accent-foreground: 222.2 47.4% 11.2%;
+    --accent: 210 20% 94%;
+    --accent-foreground: 220 25% 15%;
 
-    --destructive: 0 84.2% 60.2%;
-    --destructive-foreground: 210 40% 98%;
+    --destructive: 0 84% 60%;
+    --destructive-foreground: 0 0% 100%;
 
-    --border: 214.3 31.8% 91.4%;
-    --input: 214.3 31.8% 91.4%;
-    --ring: 221 83% 53%;
+    --border: 214 20% 88%;
+    --input: 214 20% 88%;
+    --ring: 218 62% 26%;
 
-    --radius: 0.75rem;
+    --radius: 0.375rem;
   }
 
   body {
     @apply bg-background text-foreground antialiased;
     font-family: var(--font-sans);
+    font-size: 14px;
   }
 
   h1, h2, h3, h4, h5, h6 {
     font-family: var(--font-display);
-    @apply font-bold tracking-tight text-slate-900;
+    @apply font-bold tracking-tight;
   }
 }
 
 @layer utilities {
-  .glass-panel {
-    @apply bg-white/80 backdrop-blur-md border border-white/20 shadow-xl;
+  .neispuo-header {
+    background-color: #1a3a6a;
   }
-  
-  .card-hover {
-    @apply transition-all duration-300 hover:shadow-lg hover:-translate-y-1 hover:border-primary/30;
+  .neispuo-btn {
+    @apply bg-[#1a3a6a] text-white hover:bg-[#162f57] transition-colors;
   }
+  .grade-2 { background-color: #dc3545; }
+  .grade-3 { background-color: #fd7e14; }
+  .grade-4 { background-color: #ffc107; }
+  .grade-5 { background-color: #0d9fdb; }
+  .grade-6 { background-color: #198754; }
 }
 
-/* Custom Scrollbar for a cleaner look */
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-::-webkit-scrollbar-thumb {
-  @apply bg-slate-200 rounded-full;
-}
-::-webkit-scrollbar-thumb:hover {
-  @apply bg-slate-300;
-}
+::-webkit-scrollbar { width: 5px; height: 5px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #c1c8d4; border-radius: 4px; }
+::-webkit-scrollbar-thumb:hover { background: #a0aab8; }

@@ -1,6 +1,8 @@
+import { useState } from "react";
 import { Link, useLocation } from "wouter";
-import { CalendarCheck, Home, GraduationCap } from "lucide-react";
+import { LayoutDashboard, Calendar, Users, BookOpen, ChevronDown, ChevronRight, GraduationCap } from "lucide-react";
 import { cn } from "@/components/ui/core";
+import { useClasses } from "@/hooks/use-classes";
 
 interface AppSidebarProps {
   onLinkClick?: () => void;
@@ -8,52 +10,121 @@ interface AppSidebarProps {
 
 export function AppSidebar({ onLinkClick }: AppSidebarProps) {
   const [location] = useLocation();
+  const { data: classes } = useClasses();
+  const [diariesOpen, setDiariesOpen] = useState(true);
 
-  const links = [
-    { href: "/", label: "Дневник (Класове)", icon: Home },
-    { href: "/tests", label: "Тестове", icon: CalendarCheck },
-  ];
+  const isClassActive = (classId: number) => location === `/classes/${classId}`;
+  const isDiarySection = location.startsWith("/classes/");
 
   return (
-    <aside className="w-72 bg-white border-r border-slate-200 h-screen sticky top-0 flex flex-col shadow-sm z-10">
-      <div className="p-6 flex items-center gap-3 border-b border-slate-100">
-        <div className="w-10 h-10 bg-primary/10 rounded-xl flex items-center justify-center text-primary">
-          <GraduationCap className="w-6 h-6" />
-        </div>
+    <nav className="py-1 select-none">
+      <SidebarItem
+        href="/"
+        icon={LayoutDashboard}
+        label="Инф. табло"
+        active={location === "/"}
+        onLinkClick={onLinkClick}
+      />
+      <SidebarItem
+        href="/schedule"
+        icon={Calendar}
+        label="Моето разписание"
+        active={location === "/schedule"}
+        onLinkClick={onLinkClick}
+      />
+      <SidebarItem
+        href="/my-classes"
+        icon={Users}
+        label="Моите часове"
+        active={location === "/my-classes"}
+        onLinkClick={onLinkClick}
+      />
+
+      {/* Дневници expandable */}
+      <button
+        onClick={() => setDiariesOpen(!diariesOpen)}
+        className={cn(
+          "w-full flex items-center gap-2 px-3 py-2.5 text-sm font-medium transition-colors border-l-2",
+          isDiarySection
+            ? "text-[#1a3a6a] bg-blue-50 border-[#1a3a6a]"
+            : "text-gray-700 hover:bg-gray-50 border-transparent"
+        )}
+        data-testid="button-diaries-toggle"
+      >
+        <BookOpen
+          className={cn(
+            "w-4 h-4 shrink-0",
+            isDiarySection ? "text-[#1a3a6a]" : "text-gray-400"
+          )}
+        />
+        <span className="flex-1 text-left">Дневници</span>
+        {diariesOpen ? (
+          <ChevronDown className="w-3 h-3 text-gray-400" />
+        ) : (
+          <ChevronRight className="w-3 h-3 text-gray-400" />
+        )}
+      </button>
+
+      {diariesOpen && (
         <div>
-          <h1 className="font-bold text-lg text-slate-900 leading-tight">Е-Дневник</h1>
-          <p className="text-xs text-slate-500 font-medium">НЕИСПУО Система</p>
+          {classes && classes.length > 0 ? (
+            classes.map((cls) => (
+              <Link
+                key={cls.id}
+                href={`/classes/${cls.id}`}
+                onClick={onLinkClick}
+                data-testid={`link-class-${cls.id}`}
+                className={cn(
+                  "flex items-center gap-2 pl-7 pr-3 py-2 text-sm transition-colors border-l-2 ml-0",
+                  isClassActive(cls.id)
+                    ? "text-[#1a3a6a] bg-blue-50 font-semibold border-[#1a3a6a]"
+                    : "text-gray-600 hover:bg-gray-50 hover:text-gray-900 border-transparent"
+                )}
+              >
+                <GraduationCap className="w-3 h-3 shrink-0 text-gray-400" />
+                <span className="truncate">{cls.name}</span>
+              </Link>
+            ))
+          ) : (
+            <p className="pl-7 pr-3 py-2 text-xs text-gray-400 italic">Няма класове</p>
+          )}
         </div>
-      </div>
+      )}
+    </nav>
+  );
+}
 
-      <nav className="flex-1 p-4 space-y-1 overflow-y-auto">
-        {links.map((link) => {
-          const isActive = location === link.href || (link.href !== '/' && location.startsWith(link.href));
-          return (
-            <Link key={link.href} href={link.href} onClick={onLinkClick} className={cn(
-              "flex items-center gap-3 px-4 py-3 rounded-xl transition-all duration-200 font-medium text-sm group",
-              isActive
-                ? "bg-primary text-white shadow-md shadow-primary/25"
-                : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
-            )}>
-              <link.icon className={cn("w-5 h-5 transition-transform duration-200 group-hover:scale-110", isActive ? "text-white" : "text-slate-400 group-hover:text-primary")} />
-              {link.label}
-            </Link>
-          );
-        })}
-      </nav>
-
-      <div className="p-4 border-t border-slate-100 bg-slate-50">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-full bg-gradient-to-tr from-primary to-blue-400 flex items-center justify-center text-white font-bold shadow-sm">
-            У
-          </div>
-          <div>
-            <p className="text-sm font-semibold text-slate-900">Учителски Акаунт</p>
-            <p className="text-xs text-slate-500">Система активна</p>
-          </div>
-        </div>
-      </div>
-    </aside>
+function SidebarItem({
+  href,
+  icon: Icon,
+  label,
+  active,
+  onLinkClick,
+}: {
+  href: string;
+  icon: React.ComponentType<{ className?: string }>;
+  label: string;
+  active: boolean;
+  onLinkClick?: () => void;
+}) {
+  return (
+    <Link
+      href={href}
+      onClick={onLinkClick}
+      className={cn(
+        "flex items-center gap-2 px-3 py-2.5 text-sm font-medium transition-colors border-l-2",
+        active
+          ? "text-[#1a3a6a] bg-blue-50 border-[#1a3a6a]"
+          : "text-gray-700 hover:bg-gray-50 border-transparent"
+      )}
+    >
+      <Icon
+        className={cn(
+          "w-4 h-4 shrink-0",
+          active ? "text-[#1a3a6a]" : "text-gray-400"
+        )}
+      />
+      <span>{label}</span>
+    </Link>
   );
 }
