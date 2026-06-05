@@ -1,0 +1,239 @@
+import { useState } from "react";
+import { format } from "date-fns";
+import { bg } from "date-fns/locale";
+import { BookOpen, LogOut, GraduationCap, Clock, MessageSquare } from "lucide-react";
+import { useGrades } from "@/hooks/use-grades";
+import { useAbsences } from "@/hooks/use-absences";
+import { useRemarks } from "@/hooks/use-remarks";
+import type { Session } from "./login";
+
+type Tab = "grades" | "absences" | "remarks";
+
+const ABSENCE_LABELS: Record<string, string> = {
+  unexcused: "Неизвинено",
+  excused_letter: "Изв. по молба",
+  excused_sick: "Изв. по болест",
+  late: "Закъснение",
+};
+
+const GRADE_COLORS: Record<number, string> = {
+  2: "bg-red-500 text-white",
+  3: "bg-orange-400 text-white",
+  4: "bg-yellow-400 text-gray-900",
+  5: "bg-cyan-500 text-white",
+  6: "bg-emerald-500 text-white",
+};
+
+function fmtDate(d: string | Date) {
+  try { return format(new Date(d), "d MMM yyyy", { locale: bg }); }
+  catch { return String(d); }
+}
+
+interface Props {
+  session: Extract<Session, { role: "student" }>;
+  onLogout: () => void;
+}
+
+export default function MyGradesPage({ session, onLogout }: Props) {
+  const [tab, setTab] = useState<Tab>("grades");
+
+  const { data: grades = [], isLoading: gLoad } = useGrades(session.studentId);
+  const { data: absences = [], isLoading: aLoad } = useAbsences(session.studentId);
+  const { data: remarks = [], isLoading: rLoad } = useRemarks(session.studentId);
+
+  const sortedGrades = [...grades].sort(
+    (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()
+  );
+  const sortedAbsences = [...absences].sort(
+    (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()
+  );
+  const sortedRemarks = [...remarks].sort(
+    (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()
+  );
+
+  const absenceCounts = absences.reduce<Record<string, number>>((acc, ab) => {
+    acc[ab.type] = (acc[ab.type] || 0) + 1;
+    return acc;
+  }, {});
+  const totalAbsences = absences.filter((a) => a.type !== "late").length;
+  const unexcused = absenceCounts["unexcused"] || 0;
+
+  const tabs: { key: Tab; label: string; icon: React.ReactNode; count?: number }[] = [
+    { key: "grades", label: "Оценки", icon: <GraduationCap className="w-4 h-4" />, count: grades.length },
+    { key: "absences", label: "Отсъствия", icon: <Clock className="w-4 h-4" />, count: totalAbsences },
+    { key: "remarks", label: "Забележки", icon: <MessageSquare className="w-4 h-4" />, count: remarks.length },
+  ];
+
+  return (
+    <div className="min-h-screen bg-[#f0f2f5] flex flex-col">
+      {/* Header */}
+      <header className="fixed top-0 left-0 right-0 h-14 bg-[#1a3a6a] flex items-center justify-between px-4 z-50 shadow-md">
+        <div className="flex items-center gap-2">
+          <div className="w-7 h-7 bg-white/15 rounded flex items-center justify-center">
+            <BookOpen className="w-4 h-4 text-white" />
+          </div>
+          <span className="text-white font-bold text-lg tracking-wide">НЕИСПУО</span>
+          <span className="text-white/55 text-sm ml-1 hidden sm:inline">{new Date().getFullYear()}</span>
+        </div>
+
+        <div className="hidden sm:flex items-center gap-1.5 text-white/80 text-sm font-medium">
+          <span>🏛</span>
+          <span>СУ „Константин Петканов"</span>
+        </div>
+
+        <div className="flex items-center gap-3">
+          <div className="text-right hidden sm:block">
+            <div className="text-white text-sm font-medium leading-tight">{session.name}</div>
+            <div className="text-white/55 text-xs">{session.className}</div>
+          </div>
+          <button
+            onClick={onLogout}
+            title="Изход"
+            data-testid="button-student-logout"
+            className="flex items-center gap-1.5 text-white/70 hover:text-white text-xs px-2.5 py-1.5 rounded-lg hover:bg-white/10 transition-colors"
+          >
+            <LogOut className="w-4 h-4" />
+            <span className="hidden sm:inline">Изход</span>
+          </button>
+        </div>
+      </header>
+
+      {/* Content */}
+      <main className="flex-1 pt-14 flex flex-col items-center">
+        <div className="w-full max-w-lg px-4 py-6">
+
+          {/* Student card */}
+          <div className="bg-white rounded-xl border border-gray-200 shadow-sm px-5 py-4 mb-4 flex items-center gap-4">
+            <div className="w-12 h-12 rounded-full bg-[#1a3a6a]/10 flex items-center justify-center text-[#1a3a6a] font-bold text-lg select-none">
+              {session.name.charAt(0)}
+            </div>
+            <div>
+              <div className="font-bold text-gray-900 text-lg leading-tight">{session.name}</div>
+              <div className="text-sm text-gray-500 mt-0.5">{session.className} · Математика</div>
+            </div>
+          </div>
+
+          {/* Tabs */}
+          <div className="flex bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden mb-4">
+            {tabs.map((t) => (
+              <button
+                key={t.key}
+                onClick={() => setTab(t.key)}
+                data-testid={`tab-student-${t.key}`}
+                className={`flex-1 flex items-center justify-center gap-1.5 py-3 text-sm font-medium transition-colors border-b-2 ${
+                  tab === t.key
+                    ? "border-[#1a3a6a] text-[#1a3a6a] bg-[#1a3a6a]/5"
+                    : "border-transparent text-gray-500 hover:text-gray-700 hover:bg-gray-50"
+                }`}
+              >
+                {t.icon}
+                <span className="hidden sm:inline">{t.label}</span>
+                {t.count !== undefined && t.count > 0 && (
+                  <span className={`text-xs rounded-full px-1.5 py-0.5 min-w-[20px] text-center ${
+                    tab === t.key ? "bg-[#1a3a6a] text-white" : "bg-gray-100 text-gray-600"
+                  }`}>{t.count}</span>
+                )}
+              </button>
+            ))}
+          </div>
+
+          {/* ── ОЦЕНКИ ── */}
+          {tab === "grades" && (
+            <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
+              {gLoad ? (
+                <div className="p-8 text-center text-sm text-gray-400">Зареждане...</div>
+              ) : sortedGrades.length === 0 ? (
+                <div className="p-10 text-center text-gray-400 text-sm">Няма записани оценки.</div>
+              ) : (
+                <div className="divide-y divide-gray-100">
+                  {sortedGrades.map((g) => (
+                    <div key={g.id} className="flex items-center gap-4 px-5 py-3.5">
+                      <div className={`w-10 h-10 rounded-xl flex items-center justify-center font-bold text-lg shrink-0 ${GRADE_COLORS[g.value] ?? "bg-gray-200 text-gray-700"}`}>
+                        {g.value}
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="text-sm font-medium text-gray-800">{g.type}</div>
+                        {g.comment && <div className="text-xs text-gray-500 truncate mt-0.5">{g.comment}</div>}
+                      </div>
+                      <div className="text-xs text-gray-400 shrink-0">{fmtDate(g.date)}</div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* ── ОТСЪСТВИЯ ── */}
+          {tab === "absences" && (
+            <div className="space-y-3">
+              {/* Summary */}
+              {absences.length > 0 && (
+                <div className="bg-white rounded-xl border border-gray-200 shadow-sm px-5 py-4">
+                  <div className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-3">Обобщение</div>
+                  <div className="grid grid-cols-2 gap-3">
+                    {Object.entries(absenceCounts).map(([type, cnt]) => (
+                      <div key={type} className="flex items-center justify-between bg-gray-50 rounded-lg px-3 py-2">
+                        <span className="text-xs text-gray-600">{ABSENCE_LABELS[type] ?? type}</span>
+                        <span className="font-bold text-gray-800 text-sm">{cnt}</span>
+                      </div>
+                    ))}
+                  </div>
+                  {unexcused > 0 && (
+                    <div className="mt-3 text-xs text-red-600 bg-red-50 rounded-lg px-3 py-2 border border-red-100">
+                      Неизвинени отсъствия: <span className="font-bold">{unexcused}</span>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* List */}
+              <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
+                {aLoad ? (
+                  <div className="p-8 text-center text-sm text-gray-400">Зареждане...</div>
+                ) : sortedAbsences.length === 0 ? (
+                  <div className="p-10 text-center text-gray-400 text-sm">Няма записани отсъствия.</div>
+                ) : (
+                  <div className="divide-y divide-gray-100">
+                    {sortedAbsences.map((a) => (
+                      <div key={a.id} className="flex items-center gap-3 px-5 py-3">
+                        <div className={`w-2 h-2 rounded-full shrink-0 ${
+                          a.type === "unexcused" ? "bg-red-500" :
+                          a.type === "late" ? "bg-yellow-400" :
+                          "bg-blue-400"
+                        }`} />
+                        <span className="flex-1 text-sm text-gray-700">{ABSENCE_LABELS[a.type] ?? a.type}</span>
+                        <span className="text-xs text-gray-400">{fmtDate(a.date)}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* ── ЗАБЕЛЕЖКИ ── */}
+          {tab === "remarks" && (
+            <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
+              {rLoad ? (
+                <div className="p-8 text-center text-sm text-gray-400">Зареждане...</div>
+              ) : sortedRemarks.length === 0 ? (
+                <div className="p-10 text-center text-gray-400 text-sm">Няма записани забележки.</div>
+              ) : (
+                <div className="divide-y divide-gray-100">
+                  {sortedRemarks.map((r) => (
+                    <div key={r.id} className="px-5 py-3.5">
+                      <div className="flex justify-between items-start gap-4">
+                        <p className="text-sm text-gray-800 flex-1">{r.text}</p>
+                        <span className="text-xs text-gray-400 shrink-0">{fmtDate(r.date)}</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      </main>
+    </div>
+  );
+}

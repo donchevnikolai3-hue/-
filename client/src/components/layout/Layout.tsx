@@ -1,11 +1,21 @@
 import { useState } from "react";
 import { AppSidebar } from "./AppSidebar";
 import { AnimatePresence, motion } from "framer-motion";
-import { HelpCircle, Menu, BookOpen } from "lucide-react";
+import { HelpCircle, Menu, BookOpen, LogOut } from "lucide-react";
 
-export function Layout({ children }: { children: React.ReactNode }) {
+interface Props {
+  children: React.ReactNode;
+  teacherName?: string;
+  onLogout?: () => void;
+}
+
+export function Layout({ children, teacherName, onLogout }: Props) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const year = new Date().getFullYear();
+
+  const initials = teacherName
+    ? teacherName.split(" ").map((w) => w[0]).slice(0, 2).join("").toUpperCase()
+    : "У";
 
   return (
     <div className="min-h-screen bg-[#f0f2f5]">
@@ -35,8 +45,30 @@ export function Layout({ children }: { children: React.ReactNode }) {
           <button className="text-white/65 hover:text-white transition-colors" title="Помощ">
             <HelpCircle className="w-5 h-5" />
           </button>
-          <div className="w-8 h-8 rounded-full bg-white/20 border border-white/30 flex items-center justify-center text-white text-xs font-bold cursor-pointer hover:bg-white/30 transition-colors">
-            У
+
+          {/* Учителска информация + изход */}
+          <div className="flex items-center gap-2">
+            {teacherName && (
+              <span className="text-white/70 text-xs hidden sm:inline max-w-[140px] truncate">
+                {teacherName}
+              </span>
+            )}
+            <div
+              title={teacherName ?? "Учител"}
+              className="w-8 h-8 rounded-full bg-white/20 border border-white/30 flex items-center justify-center text-white text-xs font-bold select-none"
+            >
+              {initials}
+            </div>
+            {onLogout && (
+              <button
+                onClick={onLogout}
+                title="Изход"
+                data-testid="button-teacher-logout"
+                className="text-white/60 hover:text-white transition-colors"
+              >
+                <LogOut className="w-4 h-4" />
+              </button>
+            )}
           </div>
         </div>
       </header>
