@@ -24,9 +24,13 @@ const GRADE_COLORS: Record<number, string> = {
   6: "bg-emerald-500 text-white",
 };
 
-function fmtDate(d: string | Date) {
-  try { return format(new Date(d), "d MMM yyyy", { locale: bg }); }
-  catch { return String(d); }
+function fmtDate(d: string | Date | null | undefined) {
+  if (d == null) return "—";
+  try {
+    const dt = new Date(d);
+    if (isNaN(dt.getTime())) return "—";
+    return format(dt, "d MMM yyyy", { locale: bg });
+  } catch { return "—"; }
 }
 
 interface Props {
