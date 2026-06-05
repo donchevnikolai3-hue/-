@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useState, Fragment } from "react";
 import { useRoute, Link } from "wouter";
+import { useQuery } from "@tanstack/react-query";
 import { useStudents, useCreateStudent } from "@/hooks/use-students";
 import { useClasses } from "@/hooks/use-classes";
 import { useGrades, useCreateGrade } from "@/hooks/use-grades";
@@ -7,9 +8,34 @@ import { useThemes, useCreateTheme } from "@/hooks/use-themes";
 import { useRemarks, useCreateRemark } from "@/hooks/use-remarks";
 import { useAbsences, useCreateAbsence } from "@/hooks/use-absences";
 import { Button, Dialog, Input } from "@/components/ui/core";
-import { Plus, Check, ChevronLeft, Info, HeartPulse, Trash2, Settings, Eye } from "lucide-react";
+import { Plus, Check, ChevronLeft, Info, HeartPulse, Trash2, Settings, Eye, AlertTriangle, Clock, ShieldAlert } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient } from "@/lib/queryClient";
+import type { Schedule } from "@shared/schema";
+
+/* ─── schedule helpers ────────────────────────────────── */
+function nowTime(): string {
+  const n = new Date();
+  return `${String(n.getHours()).padStart(2,"0")}:${String(n.getMinutes()).padStart(2,"0")}`;
+}
+function todayDow(): number {
+  const d = new Date().getDay(); // 0=Sun
+  return d === 0 ? 7 : d; // 1=Mon…7=Sun
+}
+type ScheduleStatus = "no_schedule" | "upcoming" | "active" | "past";
+function getScheduleStatus(entries: Schedule[], classId: number): { status: ScheduleStatus; timeFrom?: string; timeTo?: string } {
+  const today = todayDow();
+  const now = nowTime();
+  const todayEntries = entries.filter(e => e.classId === classId && e.dayOfWeek === today);
+  if (todayEntries.length === 0) return { status: "no_schedule" };
+  const active = todayEntries.find(e => e.timeFrom <= now && e.timeTo >= now);
+  if (active) return { status: "active", timeFrom: active.timeFrom, timeTo: active.timeTo };
+  const upcoming = todayEntries.filter(e => e.timeFrom > now).sort((a,b) => a.timeFrom.localeCompare(b.timeFrom))[0];
+  if (upcoming) return { status: "upcoming", timeFrom: upcoming.timeFrom, timeTo: upcoming.timeTo };
+  const past = todayEntries.filter(e => e.timeTo < now).sort((a,b) => b.timeTo.localeCompare(a.timeTo))[0];
+  if (past) return { status: "past", timeFrom: past.timeFrom, timeTo: past.timeTo };
+  return { status: "no_schedule" };
+}
 
 /* ─── date formatter ──────────────────────────────────── */
 function fmtDate(d: string | Date | null | undefined): string {
@@ -180,6 +206,7 @@ export default function ClassDetails() {
   const { data: grades } = useGrades();
   const { data: absences } = useAbsences();
   const { data: remarks } = useRemarks();
+  const { data: allSchedule = [] } = useQuery<Schedule[]>({ queryKey: ["/api/schedule"] });
 
   const createGradeMutation   = useCreateGrade();
   const createThemeMutation   = useCreateTheme();
@@ -202,6 +229,7 @@ export default function ClassDetails() {
   const [absencesInput, setAbsencesInput] = useState<{ [sId: number]: AbsenceType }>({});
   const [absencesDate, setAbsencesDate] = useState(new Date().toISOString().split("T")[0]);
   const [absencesInit, setAbsencesInit] = useState(false);
+  const [overrideAbsences, setOverrideAbsences] = useState(false);
 
   // Remarks
   const [remarksInput, setRemarksInput] = useState<{ [sId: number]: string }>({});
@@ -314,6 +342,12 @@ export default function ClassDetails() {
 
   const predefinedList = predefinedGrade === "5" ? THEMES_5 : THEMES_6;
 
+  // Schedule protection for absences
+  const schedInfo = classId ? getScheduleStatus(allSchedule, classId) : { status: "no_schedule" as ScheduleStatus };
+  const todayStr = new Date().toISOString().split("T")[0];
+  const isDateToday = absencesDate === todayStr;
+  const isBlocked = isDateToday && schedInfo.status === "upcoming" && !overrideAbsences;
+
   return (
     <div className="space-y-4">
       {/* Breadcrumb */}
@@ -394,8 +428,8 @@ export default function ClassDetails() {
                 {sorted.map((s) => {
                   const sel = gradesInput[s.id]?.value;
                   return (
-                    <>
-                      <tr key={s.id} className={sel ? "bg-blue-50/40" : "hover:bg-gray-50/50"}>
+                    <Fragment key={s.id}>
+                      <tr className={sel ? "bg-blue-50/40" : "hover:bg-gray-50/50"}>
                         <td className="px-4 py-2.5">
                           <div className="flex items-center gap-1.5 flex-wrap">
                             <span className="text-gray-400 text-xs">{s.number}.</span>
@@ -426,7 +460,7 @@ export default function ClassDetails() {
                           </td>
                         </tr>
                       )}
-                    </>
+                    </Fragment>
                   );
                 })}
               </tbody>
@@ -446,7 +480,35 @@ export default function ClassDetails() {
             </div>
             {!absencesInit && <button onClick={initAbsences} className="px-3 py-1.5 bg-[#1a3a6a] text-white text-sm rounded hover:bg-[#162f57] transition-colors">Започни въвеждане</button>}
           </div>
-          <div className="mx-4 mt-3 flex items-start gap-2 bg-blue-50 border border-blue-200 rounded px-3 py-2 text-xs text-blue-700">
+          {/* Schedule status banner */}
+          {isDateToday && allSchedule.length > 0 && (
+            <div className={`mx-4 mt-3 flex items-start gap-2 rounded px-3 py-2 text-xs border ${
+              schedInfo.status === "active" ? "bg-green-50 border-green-200 text-green-800" :
+              schedInfo.status === "upcoming" ? "bg-amber-50 border-amber-200 text-amber-800" :
+              schedInfo.status === "past" ? "bg-gray-50 border-gray-200 text-gray-600" :
+              "bg-blue-50 border-blue-200 text-blue-700"
+            }`}>
+              {schedInfo.status === "active" && <><Clock className="w-3.5 h-3.5 mt-0.5 shrink-0" /><span>Часът тече — {schedInfo.timeFrom}–{schedInfo.timeTo}</span></>}
+              {schedInfo.status === "upcoming" && (
+                <>
+                  <ShieldAlert className="w-3.5 h-3.5 mt-0.5 shrink-0" />
+                  <div className="flex-1">
+                    <span className="font-semibold">Часът не е започнал</span> — започва в {schedInfo.timeFrom}
+                    {!overrideAbsences && (
+                      <button onClick={() => setOverrideAbsences(true)}
+                        className="ml-2 underline font-medium hover:opacity-75 transition-opacity">
+                        Въпреки това
+                      </button>
+                    )}
+                    {overrideAbsences && <span className="ml-2 opacity-60">(защитата е изключена)</span>}
+                  </div>
+                </>
+              )}
+              {schedInfo.status === "past" && <><Clock className="w-3.5 h-3.5 mt-0.5 shrink-0" /><span>Часът приключи в {schedInfo.timeTo}</span></>}
+              {schedInfo.status === "no_schedule" && <><Info className="w-3.5 h-3.5 mt-0.5 shrink-0" /><span>Няма зададен час за днес</span></>}
+            </div>
+          )}
+          <div className="mx-4 mt-2 flex items-start gap-2 bg-blue-50 border border-blue-200 rounded px-3 py-2 text-xs text-blue-700">
             <Info className="w-3.5 h-3.5 mt-0.5 shrink-0" />
             <span>Изберете статус за всеки ученик. „Присъства" не записва отсъствие.</span>
           </div>
@@ -493,9 +555,14 @@ export default function ClassDetails() {
             </table>
           )}
           {absencesInit && pendingAbsences > 0 && (
-            <div className="px-4 py-3 border-t border-gray-100 flex justify-end">
-              <button onClick={saveAbsences} disabled={createAbsenceMutation.isPending}
-                className="flex items-center gap-1.5 px-4 py-1.5 bg-[#1a3a6a] text-white text-sm rounded hover:bg-[#162f57] transition-colors disabled:opacity-60">
+            <div className="px-4 py-3 border-t border-gray-100 flex items-center justify-end gap-3">
+              {isBlocked && (
+                <span className="flex items-center gap-1 text-xs text-amber-600">
+                  <AlertTriangle className="w-3.5 h-3.5" /> Часът не е започнал
+                </span>
+              )}
+              <button onClick={saveAbsences} disabled={createAbsenceMutation.isPending || isBlocked}
+                className="flex items-center gap-1.5 px-4 py-1.5 bg-[#1a3a6a] text-white text-sm rounded hover:bg-[#162f57] transition-colors disabled:opacity-40 disabled:cursor-not-allowed">
                 <Check className="w-3.5 h-3.5" /> Запази отсъствията
               </button>
             </div>
