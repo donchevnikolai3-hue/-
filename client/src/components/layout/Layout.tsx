@@ -28,7 +28,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
 
         <div className="hidden md:flex items-center gap-2 text-white/85 text-sm font-medium">
           <span>🏛</span>
-          <span>СУ „Вашето Училище"</span>
+          <span>СУ „Константин Петканов"</span>
         </div>
 
         <div className="flex items-center gap-3">

@@ -11,6 +11,7 @@ import Dashboard from "./pages/dashboard";
 import ClassDetails from "./pages/classes/[id]";
 import StudentProfile from "./pages/students/[id]";
 import TestsPage from "./pages/tests";
+import SchedulePage from "./pages/schedule";
 
 function Router() {
   return (
@@ -20,6 +21,7 @@ function Router() {
         <Route path="/classes/:id" component={ClassDetails}/>
         <Route path="/students/:id" component={StudentProfile}/>
         <Route path="/tests" component={TestsPage}/>
+        <Route path="/schedule" component={SchedulePage}/>
         <Route component={NotFound} />
       </Switch>
     </Layout>

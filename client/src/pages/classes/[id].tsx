@@ -394,30 +394,39 @@ export default function ClassDetails() {
                 {sorted.map((s) => {
                   const sel = gradesInput[s.id]?.value;
                   return (
-                    <tr key={s.id} className={sel ? "bg-blue-50/40" : "hover:bg-gray-50/50"}>
-                      <td className="px-4 py-2.5">
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="text-gray-400 text-xs">{s.number}.</span>
-                          <span className="font-medium text-gray-800">{s.firstName} {s.lastName}</span>
-                          {s.isSen && <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold bg-purple-100 text-purple-700 px-1 py-0.5 rounded-sm"><HeartPulse className="w-2.5 h-2.5" />СОП</span>}
-                        </div>
-                      </td>
-                      <td className="px-4 py-2.5">
-                        <div className="flex items-center gap-1">
-                          <button onClick={() => { const n={...gradesInput}; delete n[s.id]; setGradesInput(n); }}
-                            className={`w-7 h-7 border-2 rounded flex items-center justify-center transition-colors ${!sel ? "border-[#0d9fdb] bg-blue-50" : "border-gray-300 bg-white hover:border-gray-400"}`} />
-                          {[2,3,4,5,6].map((g) => (
-                            <button key={g} onClick={() => setGradesInput({...gradesInput, [s.id]: { value: g, comment: gradesInput[s.id]?.comment || "" }})}
-                              style={{ background: GC[g].bg, color: GC[g].text, outline: sel===g ? "2px solid white" : "none", boxShadow: sel===g ? `0 0 0 3px ${GC[g].bg}` : "none" }}
-                              className="w-7 h-7 rounded text-xs font-bold transition-all hover:opacity-90">{g}</button>
-                          ))}
-                          {sel && <span className="ml-1.5 text-sm font-semibold text-gray-700">{sel}.00</span>}
-                        </div>
-                      </td>
-                      <td className="px-4 py-2.5 hidden sm:table-cell">
-                        {sel ? <input type="text" value={gradesInput[s.id]?.comment || ""} onChange={(e) => setGradesInput({...gradesInput, [s.id]: {...gradesInput[s.id], comment: e.target.value}})} placeholder="Коментар..." className="w-full border border-gray-200 rounded px-2 py-1 text-xs focus:outline-none focus:ring-1 focus:ring-[#1a3a6a]" /> : <span className="text-gray-300 text-xs">—</span>}
-                      </td>
-                    </tr>
+                    <>
+                      <tr key={s.id} className={sel ? "bg-blue-50/40" : "hover:bg-gray-50/50"}>
+                        <td className="px-4 py-2.5">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="text-gray-400 text-xs">{s.number}.</span>
+                            <span className="font-medium text-gray-800">{s.firstName} {s.lastName}</span>
+                            {s.isSen && <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold bg-purple-100 text-purple-700 px-1 py-0.5 rounded-sm"><HeartPulse className="w-2.5 h-2.5" />СОП</span>}
+                          </div>
+                        </td>
+                        <td className="px-4 py-2.5">
+                          <div className="flex items-center gap-1">
+                            <button onClick={() => { const n={...gradesInput}; delete n[s.id]; setGradesInput(n); }}
+                              className={`w-7 h-7 border-2 rounded flex items-center justify-center transition-colors ${!sel ? "border-[#0d9fdb] bg-blue-50" : "border-gray-300 bg-white hover:border-gray-400"}`} />
+                            {[2,3,4,5,6].map((g) => (
+                              <button key={g} onClick={() => setGradesInput({...gradesInput, [s.id]: { value: g, comment: gradesInput[s.id]?.comment || "" }})}
+                                style={{ background: GC[g].bg, color: GC[g].text, outline: sel===g ? "2px solid white" : "none", boxShadow: sel===g ? `0 0 0 3px ${GC[g].bg}` : "none" }}
+                                className="w-7 h-7 rounded text-xs font-bold transition-all hover:opacity-90">{g}</button>
+                            ))}
+                            {sel && <span className="ml-1.5 text-sm font-semibold text-gray-700">{sel}.00</span>}
+                          </div>
+                        </td>
+                        <td className="px-4 py-2.5 hidden sm:table-cell">
+                          {sel ? <input type="text" value={gradesInput[s.id]?.comment || ""} onChange={(e) => setGradesInput({...gradesInput, [s.id]: {...gradesInput[s.id], comment: e.target.value}})} placeholder="Коментар..." className="w-full border border-gray-200 rounded px-2 py-1 text-xs focus:outline-none focus:ring-1 focus:ring-[#1a3a6a]" /> : <span className="text-gray-300 text-xs">—</span>}
+                        </td>
+                      </tr>
+                      {sel && (
+                        <tr key={`${s.id}-comment`} className="sm:hidden bg-blue-50/40">
+                          <td colSpan={2} className="px-4 pb-2.5 pt-0">
+                            <input type="text" value={gradesInput[s.id]?.comment || ""} onChange={(e) => setGradesInput({...gradesInput, [s.id]: {...gradesInput[s.id], comment: e.target.value}})} placeholder="Коментар към оценката..." className="w-full border border-gray-200 rounded px-2 py-1 text-xs focus:outline-none focus:ring-1 focus:ring-[#1a3a6a]" />
+                          </td>
+                        </tr>
+                      )}
+                    </>
                   );
                 })}
               </tbody>

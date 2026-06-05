@@ -1,9 +1,9 @@
 import { db } from "./db";
 import {
-  classes, students, subjects, grades, absences, remarks, tests, themes,
+  classes, students, subjects, grades, absences, remarks, tests, themes, schedule,
   type InsertClass, type InsertStudent, type InsertSubject, type InsertGrade, 
-  type InsertAbsence, type InsertRemark, type InsertTest, type InsertTheme,
-  type Class, type Student, type Subject, type Grade, type Absence, type Remark, type Test, type Theme
+  type InsertAbsence, type InsertRemark, type InsertTest, type InsertTheme, type InsertSchedule,
+  type Class, type Student, type Subject, type Grade, type Absence, type Remark, type Test, type Theme, type Schedule
 } from "@shared/schema";
 import { eq, and } from "drizzle-orm";
 
@@ -46,6 +46,11 @@ export interface IStorage {
   getThemes(classId?: number): Promise<Theme[]>;
   createTheme(theme: InsertTheme): Promise<Theme>;
   deleteTheme(id: number): Promise<void>;
+
+  // Schedule
+  getSchedule(): Promise<Schedule[]>;
+  upsertScheduleEntry(entry: InsertSchedule): Promise<Schedule>;
+  deleteScheduleEntry(id: number): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -163,6 +168,28 @@ export class DatabaseStorage implements IStorage {
 
   async deleteTheme(id: number): Promise<void> {
     await db.delete(themes).where(eq(themes.id, id));
+  }
+
+  async getSchedule(): Promise<Schedule[]> {
+    return await db.select().from(schedule);
+  }
+
+  async upsertScheduleEntry(entry: InsertSchedule): Promise<Schedule> {
+    const existing = await db.select().from(schedule)
+      .where(and(eq(schedule.dayOfWeek, entry.dayOfWeek), eq(schedule.periodNumber, entry.periodNumber)));
+    if (existing.length > 0) {
+      const [updated] = await db.update(schedule)
+        .set({ classId: entry.classId, timeFrom: entry.timeFrom, timeTo: entry.timeTo })
+        .where(eq(schedule.id, existing[0].id))
+        .returning();
+      return updated;
+    }
+    const [created] = await db.insert(schedule).values(entry).returning();
+    return created;
+  }
+
+  async deleteScheduleEntry(id: number): Promise<void> {
+    await db.delete(schedule).where(eq(schedule.id, id));
   }
 }
 

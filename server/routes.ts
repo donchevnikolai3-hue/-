@@ -4,6 +4,20 @@ import { storage } from "./storage";
 import { api } from "@shared/routes";
 import { z } from "zod";
 
+async function migrateDatabase() {
+  const { pool } = await import('./db');
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS schedule (
+      id SERIAL PRIMARY KEY,
+      class_id INTEGER NOT NULL,
+      day_of_week INTEGER NOT NULL,
+      period_number INTEGER NOT NULL,
+      time_from TEXT NOT NULL,
+      time_to TEXT NOT NULL
+    )
+  `);
+}
+
 async function seedDatabase() {
   const { db } = await import('./db');
   const schema = await import('@shared/schema');
@@ -49,8 +63,8 @@ export async function registerRoutes(
   app: Express
 ): Promise<Server> {
 
-  // Seed database initially
-  seedDatabase().catch(console.error);
+  // Migrate then seed
+  migrateDatabase().then(() => seedDatabase()).catch(console.error);
 
   // Temporary bulk import endpoint (for prod sync)
   app.post("/api/admin/import", async (req, res) => {
@@ -320,6 +334,40 @@ export async function registerRoutes(
       const id = parseInt(req.params.id);
       if (isNaN(id)) return res.status(400).json({ message: "Невалидно ID" });
       await storage.deleteTheme(id);
+      res.json({ success: true });
+    } catch (err) {
+      res.status(500).json({ message: "Грешка при изтриване" });
+    }
+  });
+
+  // Schedule
+  app.get("/api/schedule", async (_req, res) => {
+    const data = await storage.getSchedule();
+    res.json(data);
+  });
+
+  app.post("/api/schedule", async (req, res) => {
+    try {
+      const input = z.object({
+        classId: z.coerce.number(),
+        dayOfWeek: z.coerce.number().min(1).max(5),
+        periodNumber: z.coerce.number().min(1).max(8),
+        timeFrom: z.string(),
+        timeTo: z.string(),
+      }).parse(req.body);
+      const entry = await storage.upsertScheduleEntry(input);
+      res.status(201).json(entry);
+    } catch (err) {
+      if (err instanceof z.ZodError) return res.status(400).json({ message: err.errors[0].message });
+      res.status(500).json({ message: "Internal Error" });
+    }
+  });
+
+  app.delete("/api/schedule/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) return res.status(400).json({ message: "Невалидно ID" });
+      await storage.deleteScheduleEntry(id);
       res.json({ success: true });
     } catch (err) {
       res.status(500).json({ message: "Грешка при изтриване" });
