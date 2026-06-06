@@ -225,6 +225,7 @@ export default function ClassDetails() {
   const [gradesDate, setGradesDate] = useState(new Date().toISOString().split("T")[0]);
   const [gradesType, setGradesType] = useState("Текуща оценка");
   const [gradesVid, setGradesVid] = useState("");
+  const [gradesSrok, setGradesSrok] = useState("1 срок");
 
   // Absences
   const [absencesInput, setAbsencesInput] = useState<{ [sId: number]: AbsenceType }>({});
@@ -261,7 +262,8 @@ export default function ClassDetails() {
       for (const k in gradesInput) {
         const g = gradesInput[+k];
         if (g?.value) {
-          await createGradeMutation.mutateAsync({ studentId: +k, subjectId: 1, value: g.value, type: gradesType, evaluationType: gradesVid || "Текуща", comment: g.comment || undefined, date: new Date(gradesDate) });
+          const evalType = (gradesType === "Срочна оценка" || gradesType === "Годишна оценка") ? gradesSrok : (gradesVid || "Текуща");
+          await createGradeMutation.mutateAsync({ studentId: +k, subjectId: 1, value: g.value, type: gradesType, evaluationType: evalType, comment: g.comment || undefined, date: new Date(gradesDate) });
           n++;
         }
       }
@@ -406,6 +408,30 @@ export default function ClassDetails() {
               <input type="date" value={gradesDate} onChange={(e) => setGradesDate(e.target.value)}
                 className="text-sm border border-gray-300 rounded px-2 py-1 bg-white focus:outline-none focus:ring-1 focus:ring-[#1a3a6a]" />
             </div>
+            {(gradesType === "Срочна оценка" || gradesType === "Годишна оценка") ? (
+              <div className="flex items-center gap-2">
+                <label className="text-xs font-medium text-gray-600">Срок</label>
+                <select value={gradesSrok} onChange={(e) => setGradesSrok(e.target.value)}
+                  className="text-sm border border-[#1a3a6a] rounded px-2 py-1 bg-white font-medium text-[#1a3a6a] focus:outline-none focus:ring-1 focus:ring-[#1a3a6a]">
+                  <option>1 срок</option><option>2 срок</option>
+                </select>
+              </div>
+            ) : (
+              <div className="flex items-center gap-2">
+                <label className="text-xs font-medium text-gray-600">Вид</label>
+                <select value={gradesVid} onChange={(e) => setGradesVid(e.target.value)}
+                  className="text-sm border border-gray-300 rounded px-2 py-1 bg-white focus:outline-none focus:ring-1 focus:ring-[#1a3a6a]">
+                  <option value="">— без вид —</option>
+                  <option>Контролно</option>
+                  <option>Входно ниво</option>
+                  <option>Изходно ниво</option>
+                  <option>Класна работа 1</option>
+                  <option>Класна работа 2</option>
+                  <option>Писмено изпитване</option>
+                  <option>Смарт тест</option>
+                </select>
+              </div>
+            )}
             <div className="flex items-center gap-1 ml-auto">
               <span className="text-xs text-gray-500 mr-1">Дай на всички:</span>
               {[2,3,4,5,6].map((g) => (
@@ -414,17 +440,6 @@ export default function ClassDetails() {
               ))}
               <button onClick={() => setGradesInput({})} className="ml-1 px-2 h-7 rounded text-xs bg-gray-200 text-gray-600 hover:bg-gray-300 transition-colors">✕</button>
             </div>
-          </div>
-          {/* Вид (evaluationType) preset chips */}
-          <div className="px-4 py-2.5 border-b border-gray-100 bg-white flex flex-wrap gap-1.5 items-center">
-            <span className="text-xs font-medium text-gray-500 mr-1 shrink-0">Вид:</span>
-            {["Контролно","Входно ниво","Изходно ниво","Класна работа 1","Класна работа 2","Писмено изпитване","Смарт тест"].map((v) => (
-              <button key={v} onClick={() => setGradesVid(gradesVid === v ? "" : v)}
-                className={`px-2.5 py-1 rounded-full text-xs font-medium border transition-colors ${gradesVid === v ? "bg-[#1a3a6a] text-white border-[#1a3a6a]" : "bg-gray-50 text-gray-600 border-gray-200 hover:bg-gray-100"}`}>
-                {v}
-              </button>
-            ))}
-            {gradesVid && <button onClick={() => setGradesVid("")} className="text-xs text-gray-400 hover:text-gray-600 ml-1">✕ изчисти</button>}
           </div>
 
           {sorted.length === 0 ? (

@@ -153,12 +153,16 @@ export default function MyGradesPage({ session, onLogout }: Props) {
                 <div className="divide-y divide-gray-100">
                   {sortedGrades.map((g) => {
                     const isExpanded = expandedGradeId === g.id;
-                    const vid = g.evaluationType && VID_PRESETS.includes(g.evaluationType) ? g.evaluationType : null;
+                    const isSrok = g.evaluationType === "1 срок" || g.evaluationType === "2 срок";
+                    const showBadge = g.evaluationType && g.evaluationType !== "Текуща";
+                    const badgeColor = isSrok
+                      ? "bg-purple-100 text-purple-700"
+                      : "bg-[#1a3a6a]/10 text-[#1a3a6a]";
                     return (
                       <div key={g.id}>
                         <button
                           onClick={() => setExpandedGradeId(isExpanded ? null : g.id)}
-                          className="w-full flex items-center gap-4 px-5 py-3.5 text-left hover:bg-gray-50 transition-colors"
+                          className="w-full flex items-center gap-3 px-5 py-3.5 text-left hover:bg-gray-50 transition-colors"
                         >
                           <div className={`w-10 h-10 rounded-xl flex items-center justify-center font-bold text-lg shrink-0 ${GRADE_COLORS[g.value] ?? "bg-gray-200 text-gray-700"}`}>
                             {g.value}
@@ -166,7 +170,11 @@ export default function MyGradesPage({ session, onLogout }: Props) {
                           <div className="flex-1 min-w-0">
                             <div className="flex items-center gap-2 flex-wrap">
                               <span className="text-sm font-medium text-gray-800">{g.type}</span>
-                              {vid && <span className="inline-block text-[11px] font-semibold bg-[#1a3a6a]/10 text-[#1a3a6a] px-2 py-0.5 rounded-full">{vid}</span>}
+                              {showBadge && (
+                                <span className={`inline-block text-[11px] font-semibold px-2 py-0.5 rounded-full ${badgeColor}`}>
+                                  {g.evaluationType}
+                                </span>
+                              )}
                             </div>
                             {g.comment && <div className="text-xs text-gray-500 mt-0.5 leading-snug">{g.comment}</div>}
                           </div>
@@ -180,7 +188,7 @@ export default function MyGradesPage({ session, onLogout }: Props) {
                             <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs">
                               <div><span className="text-gray-400">Тип:</span> <span className="font-medium text-gray-700">{g.type}</span></div>
                               <div><span className="text-gray-400">Дата:</span> <span className="font-medium text-gray-700">{fmtDate(g.date)}</span></div>
-                              {vid && <div className="col-span-2"><span className="text-gray-400">Вид:</span> <span className="font-semibold text-[#1a3a6a]">{vid}</span></div>}
+                              {showBadge && <div className="col-span-2"><span className="text-gray-400">{isSrok ? "Срок:" : "Вид:"}</span> <span className={`font-semibold ${isSrok ? "text-purple-700" : "text-[#1a3a6a]"}`}>{g.evaluationType}</span></div>}
                               {g.comment && <div className="col-span-2"><span className="text-gray-400">Коментар:</span> <span className="text-gray-700">{g.comment}</span></div>}
                             </div>
                           </div>
