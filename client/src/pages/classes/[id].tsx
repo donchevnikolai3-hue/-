@@ -428,6 +428,7 @@ export default function ClassDetails() {
                   <option>Класна работа 1</option>
                   <option>Класна работа 2</option>
                   <option>Писмено изпитване</option>
+                  <option>Устно изпитване</option>
                   <option>Смарт тест</option>
                 </select>
               </div>
