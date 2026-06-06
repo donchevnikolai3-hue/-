@@ -38,8 +38,11 @@ interface Props {
   onLogout: () => void;
 }
 
+const VID_PRESETS = ["Контролно","Входно ниво","Изходно ниво","Класна работа 1","Класна работа 2","Писмено изпитване","Смарт тест"];
+
 export default function MyGradesPage({ session, onLogout }: Props) {
   const [tab, setTab] = useState<Tab>("grades");
+  const [expandedGradeId, setExpandedGradeId] = useState<number | null>(null);
 
   const { data: grades = [], isLoading: gLoad } = useGrades(session.studentId);
   const { data: absences = [], isLoading: aLoad } = useAbsences(session.studentId);
@@ -148,18 +151,43 @@ export default function MyGradesPage({ session, onLogout }: Props) {
                 <div className="p-10 text-center text-gray-400 text-sm">Няма записани оценки.</div>
               ) : (
                 <div className="divide-y divide-gray-100">
-                  {sortedGrades.map((g) => (
-                    <div key={g.id} className="flex items-center gap-4 px-5 py-3.5">
-                      <div className={`w-10 h-10 rounded-xl flex items-center justify-center font-bold text-lg shrink-0 ${GRADE_COLORS[g.value] ?? "bg-gray-200 text-gray-700"}`}>
-                        {g.value}
+                  {sortedGrades.map((g) => {
+                    const isExpanded = expandedGradeId === g.id;
+                    const vid = g.evaluationType && VID_PRESETS.includes(g.evaluationType) ? g.evaluationType : null;
+                    return (
+                      <div key={g.id}>
+                        <button
+                          onClick={() => setExpandedGradeId(isExpanded ? null : g.id)}
+                          className="w-full flex items-center gap-4 px-5 py-3.5 text-left hover:bg-gray-50 transition-colors"
+                        >
+                          <div className={`w-10 h-10 rounded-xl flex items-center justify-center font-bold text-lg shrink-0 ${GRADE_COLORS[g.value] ?? "bg-gray-200 text-gray-700"}`}>
+                            {g.value}
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="text-sm font-medium text-gray-800">{g.type}</span>
+                              {vid && <span className="inline-block text-[11px] font-semibold bg-[#1a3a6a]/10 text-[#1a3a6a] px-2 py-0.5 rounded-full">{vid}</span>}
+                            </div>
+                            {g.comment && <div className="text-xs text-gray-500 mt-0.5 leading-snug">{g.comment}</div>}
+                          </div>
+                          <div className="text-xs text-gray-400 shrink-0 text-right">
+                            <div>{fmtDate(g.date)}</div>
+                            <div className="text-[10px] text-gray-300 mt-0.5">{isExpanded ? "▲" : "▼"}</div>
+                          </div>
+                        </button>
+                        {isExpanded && (
+                          <div className="px-5 pb-4 pt-1 bg-[#1a3a6a]/5 border-t border-gray-100">
+                            <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs">
+                              <div><span className="text-gray-400">Тип:</span> <span className="font-medium text-gray-700">{g.type}</span></div>
+                              <div><span className="text-gray-400">Дата:</span> <span className="font-medium text-gray-700">{fmtDate(g.date)}</span></div>
+                              {vid && <div className="col-span-2"><span className="text-gray-400">Вид:</span> <span className="font-semibold text-[#1a3a6a]">{vid}</span></div>}
+                              {g.comment && <div className="col-span-2"><span className="text-gray-400">Коментар:</span> <span className="text-gray-700">{g.comment}</span></div>}
+                            </div>
+                          </div>
+                        )}
                       </div>
-                      <div className="flex-1 min-w-0">
-                        <div className="text-sm font-medium text-gray-800">{g.type}</div>
-                        {g.comment && <div className="text-xs text-gray-500 truncate mt-0.5">{g.comment}</div>}
-                      </div>
-                      <div className="text-xs text-gray-400 shrink-0">{fmtDate(g.date)}</div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>
