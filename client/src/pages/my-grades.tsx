@@ -38,11 +38,39 @@ interface Props {
   onLogout: () => void;
 }
 
-const VID_PRESETS = ["Контролно","Входно ниво","Изходно ниво","Класна работа 1","Класна работа 2","Писмено изпитване","Смарт тест"];
+function getSrok(date: string | Date | null | undefined): 1 | 2 {
+  if (!date) return 1;
+  const m = new Date(date).getMonth() + 1;
+  return m >= 2 && m <= 6 ? 2 : 1;
+}
+
+const GC_INLINE: Record<number, string> = {
+  2: "bg-red-500 text-white",
+  3: "bg-orange-400 text-white",
+  4: "bg-yellow-400 text-gray-900",
+  5: "bg-cyan-500 text-white",
+  6: "bg-emerald-500 text-white",
+};
+
+type GradeItem = { id: number; value: number; type: string; evaluationType?: string | null; comment?: string | null; date: string | Date | null };
+
+function GradeChips({ grades, selectedId, onSelect }: { grades: GradeItem[]; selectedId: number | null; onSelect: (id: number | null) => void }) {
+  if (grades.length === 0) return <span className="text-gray-300 text-xs">—</span>;
+  return (
+    <div className="flex flex-wrap gap-1">
+      {grades.map(g => (
+        <button key={g.id} onClick={() => onSelect(selectedId === g.id ? null : g.id)}
+          className={`w-7 h-7 rounded font-bold text-sm flex items-center justify-center transition-all ${GC_INLINE[g.value] ?? "bg-gray-200 text-gray-700"} ${selectedId === g.id ? "ring-2 ring-offset-1 ring-[#1a3a6a]" : "hover:opacity-80"}`}>
+          {g.value}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 export default function MyGradesPage({ session, onLogout }: Props) {
   const [tab, setTab] = useState<Tab>("grades");
-  const [expandedGradeId, setExpandedGradeId] = useState<number | null>(null);
+  const [selectedGradeId, setSelectedGradeId] = useState<number | null>(null);
 
   const { data: grades = [], isLoading: gLoad } = useGrades(session.studentId);
   const { data: absences = [], isLoading: aLoad } = useAbsences(session.studentId);
@@ -147,56 +175,85 @@ export default function MyGradesPage({ session, onLogout }: Props) {
             <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
               {gLoad ? (
                 <div className="p-8 text-center text-sm text-gray-400">Зареждане...</div>
-              ) : sortedGrades.length === 0 ? (
-                <div className="p-10 text-center text-gray-400 text-sm">Няма записани оценки.</div>
               ) : (
-                <div className="divide-y divide-gray-100">
-                  {sortedGrades.map((g) => {
-                    const isExpanded = expandedGradeId === g.id;
-                    const isSrok = g.evaluationType === "1 срок" || g.evaluationType === "2 срок";
-                    const showBadge = g.evaluationType && g.evaluationType !== "Текуща";
-                    const badgeColor = isSrok
-                      ? "bg-purple-100 text-purple-700"
-                      : "bg-[#1a3a6a]/10 text-[#1a3a6a]";
+                <>
+                  {/* Grade grid */}
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-sm border-collapse min-w-[520px]">
+                      <thead>
+                        <tr className="bg-[#1a3a6a] text-white text-xs">
+                          <th className="px-3 py-2 text-left font-semibold w-28">Предмет</th>
+                          <th className="px-3 py-2 text-center font-semibold border-l border-white/20" colSpan={2}>ПЪРВИ СРОК</th>
+                          <th className="px-3 py-2 text-center font-semibold border-l border-white/20" colSpan={2}>ВТОРИ СРОК</th>
+                          <th className="px-3 py-2 text-center font-semibold border-l border-white/20">ГОДИШНА</th>
+                        </tr>
+                        <tr className="bg-[#1a3a6a]/80 text-white/90 text-[10px]">
+                          <th className="px-3 py-1.5"></th>
+                          <th className="px-3 py-1.5 text-center border-l border-white/20 font-medium">Текущи</th>
+                          <th className="px-3 py-1.5 text-center border-l border-white/10 font-medium">Срочна</th>
+                          <th className="px-3 py-1.5 text-center border-l border-white/20 font-medium">Текущи</th>
+                          <th className="px-3 py-1.5 text-center border-l border-white/10 font-medium">Срочна</th>
+                          <th className="px-3 py-1.5 border-l border-white/20"></th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <tr className="border-b border-gray-100 align-top">
+                          <td className="px-3 py-3 font-semibold text-[#1a3a6a] text-xs leading-tight">Математика</td>
+                          {/* Текущи 1 срок */}
+                          <td className="px-3 py-3 border-l border-gray-100">
+                            <GradeChips grades={grades.filter(g => g.type === "Текуща оценка" && getSrok(g.date) === 1)}
+                              selectedId={selectedGradeId} onSelect={setSelectedGradeId} />
+                          </td>
+                          {/* Срочна 1 */}
+                          <td className="px-3 py-3 border-l border-gray-100 text-center">
+                            <GradeChips grades={grades.filter(g => g.type === "Срочна оценка" && g.evaluationType === "1 срок")}
+                              selectedId={selectedGradeId} onSelect={setSelectedGradeId} />
+                          </td>
+                          {/* Текущи 2 срок */}
+                          <td className="px-3 py-3 border-l border-gray-100">
+                            <GradeChips grades={grades.filter(g => g.type === "Текуща оценка" && getSrok(g.date) === 2)}
+                              selectedId={selectedGradeId} onSelect={setSelectedGradeId} />
+                          </td>
+                          {/* Срочна 2 */}
+                          <td className="px-3 py-3 border-l border-gray-100 text-center">
+                            <GradeChips grades={grades.filter(g => g.type === "Срочна оценка" && g.evaluationType === "2 срок")}
+                              selectedId={selectedGradeId} onSelect={setSelectedGradeId} />
+                          </td>
+                          {/* Годишна */}
+                          <td className="px-3 py-3 border-l border-gray-100 text-center">
+                            <GradeChips grades={grades.filter(g => g.type === "Годишна оценка")}
+                              selectedId={selectedGradeId} onSelect={setSelectedGradeId} />
+                          </td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                  {/* Detail panel for selected grade */}
+                  {selectedGradeId && (() => {
+                    const g = grades.find(x => x.id === selectedGradeId);
+                    if (!g) return null;
+                    const showVid = g.evaluationType && g.evaluationType !== "Текуща";
                     return (
-                      <div key={g.id}>
-                        <button
-                          onClick={() => setExpandedGradeId(isExpanded ? null : g.id)}
-                          className="w-full flex items-center gap-3 px-5 py-3.5 text-left hover:bg-gray-50 transition-colors"
-                        >
-                          <div className={`w-10 h-10 rounded-xl flex items-center justify-center font-bold text-lg shrink-0 ${GRADE_COLORS[g.value] ?? "bg-gray-200 text-gray-700"}`}>
-                            {g.value}
+                      <div className="mx-4 my-3 bg-[#1a3a6a]/5 border border-[#1a3a6a]/20 rounded-lg px-4 py-3">
+                        <div className="flex items-center gap-3 mb-2">
+                          <span className={`w-10 h-10 rounded-xl flex items-center justify-center font-bold text-lg shrink-0 ${GRADE_COLORS[g.value] ?? "bg-gray-200 text-gray-700"}`}>{g.value}</span>
+                          <div>
+                            <div className="font-semibold text-[#1a3a6a] text-sm">{g.type}</div>
+                            {showVid && <span className="text-[11px] font-medium text-[#1a3a6a]/70">{g.evaluationType}</span>}
                           </div>
-                          <div className="flex-1 min-w-0">
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <span className="text-sm font-medium text-gray-800">{g.type}</span>
-                              {showBadge && (
-                                <span className={`inline-block text-[11px] font-semibold px-2 py-0.5 rounded-full ${badgeColor}`}>
-                                  {g.evaluationType}
-                                </span>
-                              )}
-                            </div>
-                            {g.comment && <div className="text-xs text-gray-500 mt-0.5 leading-snug">{g.comment}</div>}
-                          </div>
-                          <div className="text-xs text-gray-400 shrink-0 text-right">
-                            <div>{fmtDate(g.date)}</div>
-                            <div className="text-[10px] text-gray-300 mt-0.5">{isExpanded ? "▲" : "▼"}</div>
-                          </div>
-                        </button>
-                        {isExpanded && (
-                          <div className="px-5 pb-4 pt-1 bg-[#1a3a6a]/5 border-t border-gray-100">
-                            <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs">
-                              <div><span className="text-gray-400">Тип:</span> <span className="font-medium text-gray-700">{g.type}</span></div>
-                              <div><span className="text-gray-400">Дата:</span> <span className="font-medium text-gray-700">{fmtDate(g.date)}</span></div>
-                              {showBadge && <div className="col-span-2"><span className="text-gray-400">{isSrok ? "Срок:" : "Вид:"}</span> <span className={`font-semibold ${isSrok ? "text-purple-700" : "text-[#1a3a6a]"}`}>{g.evaluationType}</span></div>}
-                              {g.comment && <div className="col-span-2"><span className="text-gray-400">Коментар:</span> <span className="text-gray-700">{g.comment}</span></div>}
-                            </div>
-                          </div>
-                        )}
+                          <button onClick={() => setSelectedGradeId(null)} className="ml-auto text-gray-400 hover:text-gray-600 text-lg leading-none">×</button>
+                        </div>
+                        <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
+                          <div><span className="text-gray-400">Дата: </span><span className="font-medium text-gray-700">{fmtDate(g.date)}</span></div>
+                          {g.comment && <div className="col-span-2"><span className="text-gray-400">Коментар: </span><span className="text-gray-700">{g.comment}</span></div>}
+                        </div>
                       </div>
                     );
-                  })}
-                </div>
+                  })()}
+                  {grades.length === 0 && !gLoad && (
+                    <div className="p-10 text-center text-gray-400 text-sm">Няма записани оценки.</div>
+                  )}
+                </>
               )}
             </div>
           )}

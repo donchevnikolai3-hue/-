@@ -23,6 +23,11 @@ function todayDow(): number {
   return d === 0 ? 7 : d; // 1=Mon…7=Sun
 }
 type ScheduleStatus = "no_schedule" | "upcoming" | "active" | "past";
+function getSrokT(date: string | Date | null | undefined): 1 | 2 {
+  if (!date) return 1;
+  const m = new Date(date).getMonth() + 1;
+  return m >= 2 && m <= 6 ? 2 : 1;
+}
 function getScheduleStatus(entries: Schedule[], classId: number): { status: ScheduleStatus; timeFrom?: string; timeTo?: string } {
   const today = todayDow();
   const now = nowTime();
@@ -722,28 +727,74 @@ export default function ClassDetails() {
                   </div>
 
                   <div className="p-4 space-y-3">
-                    {/* Grades */}
+                    {/* Grades grid */}
                     <div>
-                      <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Оценки ({sGrades.length})</p>
-                      {sGrades.length === 0 ? <p className="text-xs text-gray-300">—</p> : (
-                        <div className="space-y-1">
-                          {sGrades.sort((a,b)=>new Date(b.date||0).getTime()-new Date(a.date||0).getTime()).map((g) => (
-                            <div key={g.id} className="group flex items-center gap-2 px-2 py-1.5 rounded border border-gray-100 bg-gray-50 hover:bg-gray-100 transition-colors">
-                              <span style={{ background: GC[g.value as keyof typeof GC]?.bg, color: GC[g.value as keyof typeof GC]?.text }}
-                                className="w-7 h-7 rounded text-sm font-bold flex items-center justify-center shrink-0">{g.value}</span>
-                              <div className="flex-1 min-w-0">
-                                <span className="text-xs font-medium text-gray-700">{g.type}</span>
-                                {g.comment && <span className="text-[10px] text-gray-400 ml-1">— {g.comment}</span>}
-                              </div>
-                              <span className="text-[10px] text-gray-400 shrink-0 bg-white border border-gray-200 rounded px-1.5 py-0.5">{fmtDate(g.date)}</span>
-                              <button onClick={() => doDelete(() => delGrade(g.id), ["/api/grades"], "Оценката е изтрита.")}
-                                className="opacity-0 group-hover:opacity-100 text-red-400 hover:text-red-600 transition-all shrink-0" title="Изтрий">
-                                <Trash2 className="w-3 h-3" />
-                              </button>
+                      <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Оценки</p>
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-xs border-collapse">
+                          <thead>
+                            <tr className="bg-[#1a3a6a] text-white">
+                              <th className="px-2 py-1 text-center font-medium border-r border-white/20" colSpan={2}>1 СРОК</th>
+                              <th className="px-2 py-1 text-center font-medium border-r border-white/20" colSpan={2}>2 СРОК</th>
+                              <th className="px-2 py-1 text-center font-medium">ГОД.</th>
+                            </tr>
+                            <tr className="bg-[#1a3a6a]/70 text-white/80 text-[10px]">
+                              <th className="px-2 py-1 text-center font-medium">Текущи</th>
+                              <th className="px-2 py-1 text-center border-l border-white/10 font-medium">Срочна</th>
+                              <th className="px-2 py-1 text-center border-l border-white/20 font-medium">Текущи</th>
+                              <th className="px-2 py-1 text-center border-l border-white/10 font-medium">Срочна</th>
+                              <th className="px-2 py-1 border-l border-white/20"></th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            <tr className="align-top">
+                              {[
+                                sGrades.filter(g => g.type === "Текуща оценка" && getSrokT(g.date) === 1),
+                                sGrades.filter(g => g.type === "Срочна оценка" && g.evaluationType === "1 срок"),
+                                sGrades.filter(g => g.type === "Текуща оценка" && getSrokT(g.date) === 2),
+                                sGrades.filter(g => g.type === "Срочна оценка" && g.evaluationType === "2 срок"),
+                                sGrades.filter(g => g.type === "Годишна оценка"),
+                              ].map((cell, ci) => (
+                                <td key={ci} className={`px-2 py-2 ${ci > 0 ? "border-l border-gray-100" : ""}`}>
+                                  {cell.length === 0 ? <span className="text-gray-300">—</span> : (
+                                    <div className="flex flex-wrap gap-1">
+                                      {cell.map(g => (
+                                        <div key={g.id} className="group relative">
+                                          <button
+                                            onClick={() => setSelectedGradeDetail(selectedGradeDetail?.id === g.id ? null : { id: g.id, value: g.value, type: g.type, comment: g.comment ?? null })}
+                                            style={{ background: GC[g.value as keyof typeof GC]?.bg, color: GC[g.value as keyof typeof GC]?.text }}
+                                            className={`w-7 h-7 rounded font-bold text-sm flex items-center justify-center transition-all hover:opacity-80 ${selectedGradeDetail?.id === g.id ? "ring-2 ring-offset-1 ring-[#1a3a6a]" : ""}`}>
+                                            {g.value}
+                                          </button>
+                                        </div>
+                                      ))}
+                                    </div>
+                                  )}
+                                </td>
+                              ))}
+                            </tr>
+                          </tbody>
+                        </table>
+                      </div>
+                      {/* Detail panel */}
+                      {selectedGradeDetail && sGrades.find(g => g.id === selectedGradeDetail.id) && (() => {
+                        const g = sGrades.find(x => x.id === selectedGradeDetail.id)!;
+                        return (
+                          <div className="mt-2 bg-[#1a3a6a]/5 border border-[#1a3a6a]/20 rounded px-3 py-2 flex items-start gap-3">
+                            <span style={{ background: GC[g.value as keyof typeof GC]?.bg, color: GC[g.value as keyof typeof GC]?.text }}
+                              className="w-8 h-8 rounded font-bold text-base flex items-center justify-center shrink-0">{g.value}</span>
+                            <div className="flex-1 text-xs space-y-0.5">
+                              <div><span className="text-gray-400">Тип: </span><span className="font-medium">{g.type}</span>{g.evaluationType && g.evaluationType !== "Текуща" && <span className="ml-2 text-[#1a3a6a] font-semibold">{g.evaluationType}</span>}</div>
+                              <div><span className="text-gray-400">Дата: </span><span className="font-medium">{fmtDate(g.date)}</span></div>
+                              {g.comment && <div><span className="text-gray-400">Коментар: </span><span>{g.comment}</span></div>}
                             </div>
-                          ))}
-                        </div>
-                      )}
+                            <div className="flex gap-1 shrink-0">
+                              <button onClick={() => doDelete(() => delGrade(g.id), ["/api/grades"], "Оценката е изтрита.")} className="text-red-400 hover:text-red-600 transition-colors" title="Изтрий"><Trash2 className="w-3.5 h-3.5" /></button>
+                              <button onClick={() => setSelectedGradeDetail(null)} className="text-gray-400 hover:text-gray-600 text-lg leading-none">×</button>
+                            </div>
+                          </div>
+                        );
+                      })()}
                     </div>
 
                     {/* Absences */}
