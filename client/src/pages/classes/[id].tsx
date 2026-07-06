@@ -522,10 +522,11 @@ export default function ClassDetails() {
             </div>
           )}
 
-          {/* ── Grade grid view ── */}
-          {sorted.length === 0 ? (
+          {/* ── Grade grid view (hidden when entry form is open) ── */}
+          {!showGradeEntry && sorted.length === 0 && (
             <div className="p-8 text-center text-gray-400 text-sm">Няма ученици. <button onClick={() => setIsAddStudentOpen(true)} className="text-[#1a3a6a] underline">Добавете ученик</button></div>
-          ) : (
+          )}
+          {!showGradeEntry && sorted.length > 0 && (
             <div className="overflow-x-auto">
               <table className="w-full text-sm border-collapse">
                 <thead>
