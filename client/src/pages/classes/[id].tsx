@@ -23,10 +23,13 @@ function todayDow(): number {
   return d === 0 ? 7 : d; // 1=Mon…7=Sun
 }
 type ScheduleStatus = "no_schedule" | "upcoming" | "active" | "past";
-function getSrokT(date: string | Date | null | undefined): 1 | 2 {
-  if (!date) return 1;
-  const m = new Date(date).getMonth() + 1;
-  return m >= 2 && m <= 6 ? 2 : 1;
+function getSrokT(g: { evaluationType?: string | null; date?: string | Date | null }): 1 | 2 {
+  if (g.evaluationType === "1 срок") return 1;
+  if (g.evaluationType === "2 срок") return 2;
+  const d = g.date;
+  if (!d) return 1;
+  const m = new Date(d).getMonth() + 1;
+  return m >= 2 && m <= 8 ? 2 : 1;
 }
 function getScheduleStatus(entries: Schedule[], classId: number): { status: ScheduleStatus; timeFrom?: string; timeTo?: string } {
   const today = todayDow();
@@ -226,11 +229,13 @@ export default function ClassDetails() {
   const [selectedGradeDetail, setSelectedGradeDetail] = useState<{ id: number; value: number; type: string; comment: string | null } | null>(null);
 
   // Grades
+  const [showGradeEntry, setShowGradeEntry] = useState(false);
   const [gradesInput, setGradesInput] = useState<{ [sId: number]: { value: number; comment: string } }>({});
   const [gradesDate, setGradesDate] = useState(new Date().toISOString().split("T")[0]);
   const [gradesType, setGradesType] = useState("Текуща оценка");
   const [gradesVid, setGradesVid] = useState("");
-  const [gradesSrok, setGradesSrok] = useState("1 срок");
+  const [gradesSrok, setGradesSrok] = useState("2 срок");
+  const [showRemarkEntry, setShowRemarkEntry] = useState(false);
 
   // Absences
   const [absencesInput, setAbsencesInput] = useState<{ [sId: number]: AbsenceType }>({});
@@ -267,12 +272,15 @@ export default function ClassDetails() {
       for (const k in gradesInput) {
         const g = gradesInput[+k];
         if (g?.value) {
-          const evalType = (gradesType === "Срочна оценка" || gradesType === "Годишна оценка") ? gradesSrok : (gradesVid || "Текуща");
-          await createGradeMutation.mutateAsync({ studentId: +k, subjectId: 1, value: g.value, type: gradesType, evaluationType: evalType, comment: g.comment || undefined, date: new Date(gradesDate) });
+          const evalType = gradesSrok;
+          const vidPrefix = gradesType === "Текуща оценка" && gradesVid ? gradesVid : "";
+          const finalComment = vidPrefix ? (g.comment ? `${vidPrefix} — ${g.comment}` : vidPrefix) : (g.comment || undefined);
+          await createGradeMutation.mutateAsync({ studentId: +k, subjectId: 1, value: g.value, type: gradesType, evaluationType: evalType, comment: finalComment || undefined, date: new Date(gradesDate) });
           n++;
         }
       }
       setGradesInput({});
+      setShowGradeEntry(false);
       toast({ title: "Успех", description: `${n} оценка(и) запазена(и).` });
     } catch (e: any) { toast({ title: "Грешка", description: e.message, variant: "destructive" }); }
   };
@@ -299,6 +307,7 @@ export default function ClassDetails() {
         if (t?.trim()) { await createRemarkMutation.mutateAsync({ studentId: +k, subjectId: 1, content: t }); n++; }
       }
       setRemarksInput({});
+      setShowRemarkEntry(false);
       toast({ title: "Успех", description: `${n} забележка(и) запазена(и).` });
     } catch (e: any) { toast({ title: "Грешка", description: e.message, variant: "destructive" }); }
   };
@@ -400,105 +409,207 @@ export default function ClassDetails() {
       {/* ═══════════════ GRADES TAB ═══════════════ */}
       {activeTab === "grades" && (
         <div className="bg-white rounded-b-lg border border-t-0 border-gray-200 overflow-hidden">
-          <div className="px-4 py-3 border-b border-gray-100 bg-gray-50 flex flex-wrap gap-3 items-center">
-            <div className="flex items-center gap-2">
-              <label className="text-xs font-medium text-gray-600">Тип</label>
-              <select value={gradesType} onChange={(e) => setGradesType(e.target.value)}
-                className="text-sm border border-gray-300 rounded px-2 py-1 bg-white focus:outline-none focus:ring-1 focus:ring-[#1a3a6a]">
-                <option>Текуща оценка</option><option>Срочна оценка</option><option>Годишна оценка</option>
-              </select>
-            </div>
-            <div className="flex items-center gap-2">
-              <label className="text-xs font-medium text-gray-600">Дата</label>
-              <input type="date" value={gradesDate} onChange={(e) => setGradesDate(e.target.value)}
-                className="text-sm border border-gray-300 rounded px-2 py-1 bg-white focus:outline-none focus:ring-1 focus:ring-[#1a3a6a]" />
-            </div>
-            {(gradesType === "Срочна оценка" || gradesType === "Годишна оценка") ? (
-              <div className="flex items-center gap-2">
-                <label className="text-xs font-medium text-gray-600">Срок</label>
-                <select value={gradesSrok} onChange={(e) => setGradesSrok(e.target.value)}
-                  className="text-sm border border-[#1a3a6a] rounded px-2 py-1 bg-white font-medium text-[#1a3a6a] focus:outline-none focus:ring-1 focus:ring-[#1a3a6a]">
-                  <option>1 срок</option><option>2 срок</option>
-                </select>
-              </div>
-            ) : (
-              <div className="flex items-center gap-2">
-                <label className="text-xs font-medium text-gray-600">Вид</label>
-                <select value={gradesVid} onChange={(e) => setGradesVid(e.target.value)}
-                  className="text-sm border border-gray-300 rounded px-2 py-1 bg-white focus:outline-none focus:ring-1 focus:ring-[#1a3a6a]">
-                  <option value="">— без вид —</option>
-                  <option>Контролно</option>
-                  <option>Входно ниво</option>
-                  <option>Изходно ниво</option>
-                  <option>Класна работа 1</option>
-                  <option>Класна работа 2</option>
-                  <option>Писмено изпитване</option>
-                  <option>Устно изпитване</option>
-                  <option>Смарт тест</option>
-                </select>
-              </div>
-            )}
-            <div className="flex items-center gap-1 ml-auto">
-              <span className="text-xs text-gray-500 mr-1">Дай на всички:</span>
-              {[2,3,4,5,6].map((g) => (
-                <button key={g} onClick={() => { const n: typeof gradesInput = {}; sorted.forEach((s) => { n[s.id] = { value: g, comment: gradesInput[s.id]?.comment || "" }; }); setGradesInput(n); }}
-                  style={{ background: GC[g].bg, color: GC[g].text }} className="w-7 h-7 rounded text-xs font-bold hover:opacity-85 transition-opacity">{g}</button>
-              ))}
-              <button onClick={() => setGradesInput({})} className="ml-1 px-2 h-7 rounded text-xs bg-gray-200 text-gray-600 hover:bg-gray-300 transition-colors">✕</button>
-            </div>
+          {/* Header */}
+          <div className="px-4 py-3 border-b border-gray-100 bg-gray-50 flex items-center justify-between">
+            <span className="text-sm font-semibold text-[#1a3a6a]">Оценки по математика</span>
+            <button onClick={() => { setShowGradeEntry(!showGradeEntry); setGradesInput({}); }}
+              className={`flex items-center gap-1.5 px-3 py-1.5 text-sm rounded transition-colors ${showGradeEntry ? "bg-gray-200 text-gray-700 hover:bg-gray-300" : "bg-[#1a3a6a] text-white hover:bg-[#162f57]"}`}>
+              <Plus className="w-3.5 h-3.5" /> {showGradeEntry ? "Затвори" : "Въведи оценка"}
+            </button>
           </div>
 
+          {/* ── Entry form (collapsible) ── */}
+          {showGradeEntry && (
+            <div className="border-b border-blue-100 bg-blue-50/40">
+              {/* Controls */}
+              <div className="px-4 py-3 flex flex-wrap gap-3 items-center border-b border-blue-100">
+                <div className="flex items-center gap-2">
+                  <label className="text-xs font-medium text-gray-600">Тип</label>
+                  <select value={gradesType} onChange={(e) => setGradesType(e.target.value)}
+                    className="text-sm border border-gray-300 rounded px-2 py-1 bg-white focus:outline-none focus:ring-1 focus:ring-[#1a3a6a]">
+                    <option>Текуща оценка</option><option>Срочна оценка</option><option>Годишна оценка</option>
+                  </select>
+                </div>
+                <div className="flex items-center gap-2">
+                  <label className="text-xs font-medium text-gray-600">Срок</label>
+                  <select value={gradesSrok} onChange={(e) => setGradesSrok(e.target.value)}
+                    className="text-sm border border-[#1a3a6a] rounded px-2 py-1 bg-white font-medium text-[#1a3a6a] focus:outline-none focus:ring-1 focus:ring-[#1a3a6a]">
+                    <option>1 срок</option><option>2 срок</option>
+                  </select>
+                </div>
+                {gradesType === "Текуща оценка" && (
+                  <div className="flex items-center gap-2">
+                    <label className="text-xs font-medium text-gray-600">Вид</label>
+                    <select value={gradesVid} onChange={(e) => setGradesVid(e.target.value)}
+                      className="text-sm border border-gray-300 rounded px-2 py-1 bg-white focus:outline-none focus:ring-1 focus:ring-[#1a3a6a]">
+                      <option value="">— без вид —</option>
+                      <option>Контролно</option><option>Входно ниво</option><option>Изходно ниво</option>
+                      <option>Класна работа 1</option><option>Класна работа 2</option>
+                      <option>Писмено изпитване</option><option>Устно изпитване</option><option>Смарт тест</option>
+                    </select>
+                  </div>
+                )}
+                <div className="flex items-center gap-2">
+                  <label className="text-xs font-medium text-gray-600">Дата</label>
+                  <input type="date" value={gradesDate} onChange={(e) => setGradesDate(e.target.value)}
+                    className="text-sm border border-gray-300 rounded px-2 py-1 bg-white focus:outline-none focus:ring-1 focus:ring-[#1a3a6a]" />
+                </div>
+                <div className="flex items-center gap-1 ml-auto">
+                  <span className="text-xs text-gray-500 mr-1">Всички:</span>
+                  {[2,3,4,5,6].map((g) => (
+                    <button key={g} onClick={() => { const n: typeof gradesInput = {}; sorted.forEach((s) => { n[s.id] = { value: g, comment: gradesInput[s.id]?.comment || "" }; }); setGradesInput(n); }}
+                      style={{ background: GC[g].bg, color: GC[g].text }} className="w-7 h-7 rounded text-xs font-bold hover:opacity-85 transition-opacity">{g}</button>
+                  ))}
+                  <button onClick={() => setGradesInput({})} className="ml-1 px-2 h-7 rounded text-xs bg-gray-200 text-gray-600 hover:bg-gray-300 transition-colors">✕</button>
+                </div>
+              </div>
+              {/* Per-student rows */}
+              {sorted.length === 0 ? (
+                <div className="p-6 text-center text-gray-400 text-sm">Няма ученици.</div>
+              ) : (
+                <table className="w-full text-sm">
+                  <tbody className="divide-y divide-blue-100">
+                    {sorted.map((s) => {
+                      const sel = gradesInput[s.id]?.value;
+                      return (
+                        <Fragment key={s.id}>
+                          <tr className={sel ? "bg-blue-100/40" : "hover:bg-blue-50/30"}>
+                            <td className="px-4 py-2.5 w-1/3">
+                              <div className="flex items-center gap-1.5">
+                                <span className="text-gray-400 text-xs">{s.number}.</span>
+                                <span className="font-medium text-gray-800 text-sm">{s.firstName} {s.lastName}</span>
+                                {s.isSen && <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold bg-purple-100 text-purple-700 px-1 py-0.5 rounded-sm"><HeartPulse className="w-2.5 h-2.5" />СОП</span>}
+                              </div>
+                            </td>
+                            <td className="px-4 py-2.5">
+                              <div className="flex items-center gap-1">
+                                <button onClick={() => { const n={...gradesInput}; delete n[s.id]; setGradesInput(n); }}
+                                  className={`w-7 h-7 border-2 rounded flex items-center justify-center transition-colors ${!sel ? "border-[#0d9fdb] bg-blue-50" : "border-gray-300 bg-white hover:border-gray-400"}`} />
+                                {[2,3,4,5,6].map((g) => (
+                                  <button key={g} onClick={() => setGradesInput({...gradesInput, [s.id]: { value: g, comment: gradesInput[s.id]?.comment || "" }})}
+                                    style={{ background: GC[g].bg, color: GC[g].text, outline: sel===g ? "2px solid white" : "none", boxShadow: sel===g ? `0 0 0 3px ${GC[g].bg}` : "none" }}
+                                    className="w-7 h-7 rounded text-xs font-bold transition-all hover:opacity-90">{g}</button>
+                                ))}
+                              </div>
+                            </td>
+                            <td className="px-4 py-2.5 hidden sm:table-cell">
+                              {sel ? <input type="text" value={gradesInput[s.id]?.comment || ""} onChange={(e) => setGradesInput({...gradesInput, [s.id]: {...gradesInput[s.id], comment: e.target.value}})} placeholder="Коментар..." className="w-full border border-gray-200 rounded px-2 py-1 text-xs focus:outline-none focus:ring-1 focus:ring-[#1a3a6a]" /> : <span className="text-gray-300 text-xs">—</span>}
+                            </td>
+                          </tr>
+                          {sel && (
+                            <tr className="sm:hidden bg-blue-50/40">
+                              <td colSpan={2} className="px-4 pb-2 pt-0">
+                                <input type="text" value={gradesInput[s.id]?.comment || ""} onChange={(e) => setGradesInput({...gradesInput, [s.id]: {...gradesInput[s.id], comment: e.target.value}})} placeholder="Коментар..." className="w-full border border-gray-200 rounded px-2 py-1 text-xs focus:outline-none focus:ring-1 focus:ring-[#1a3a6a]" />
+                              </td>
+                            </tr>
+                          )}
+                        </Fragment>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              )}
+              {/* Save */}
+              {Object.values(gradesInput).some(g => g?.value) && (
+                <div className="px-4 py-3 border-t border-blue-100 flex justify-end gap-2">
+                  <button onClick={() => setGradesInput({})} className="px-3 py-1.5 text-sm text-gray-600 border border-gray-300 rounded hover:bg-gray-50 transition-colors">Изчисти</button>
+                  <button onClick={saveGrades} disabled={createGradeMutation.isPending}
+                    className="flex items-center gap-1.5 px-4 py-1.5 bg-[#1a3a6a] text-white text-sm rounded hover:bg-[#162f57] transition-colors disabled:opacity-60">
+                    <Check className="w-3.5 h-3.5" /> Запази ({Object.values(gradesInput).filter(g => g?.value).length})
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* ── Grade grid view ── */}
           {sorted.length === 0 ? (
             <div className="p-8 text-center text-gray-400 text-sm">Няма ученици. <button onClick={() => setIsAddStudentOpen(true)} className="text-[#1a3a6a] underline">Добавете ученик</button></div>
           ) : (
-            <table className="w-full text-sm">
-              <thead><tr className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wide border-b border-gray-100 bg-gray-50/50">
-                <th className="px-4 py-2 w-1/3">Ученик</th>
-                <th className="px-4 py-2">Оценка</th>
-                <th className="px-4 py-2 hidden sm:table-cell">Коментар</th>
-              </tr></thead>
-              <tbody className="divide-y divide-gray-100">
-                {sorted.map((s) => {
-                  const sel = gradesInput[s.id]?.value;
-                  return (
-                    <Fragment key={s.id}>
-                      <tr className={sel ? "bg-blue-50/40" : "hover:bg-gray-50/50"}>
-                        <td className="px-4 py-2.5">
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <span className="text-gray-400 text-xs">{s.number}.</span>
-                            <span className="font-medium text-gray-800">{s.firstName} {s.lastName}</span>
-                            {s.isSen && <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold bg-purple-100 text-purple-700 px-1 py-0.5 rounded-sm"><HeartPulse className="w-2.5 h-2.5" />СОП</span>}
-                          </div>
-                        </td>
-                        <td className="px-4 py-2.5">
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm border-collapse">
+                <thead>
+                  <tr className="bg-[#1a3a6a] text-white text-xs">
+                    <th className="px-3 py-2 text-left font-semibold">Ученик</th>
+                    <th className="px-3 py-2 text-center font-semibold border-l border-white/20" colSpan={2}>ПЪРВИ СРОК</th>
+                    <th className="px-3 py-2 text-center font-semibold border-l border-white/20" colSpan={2}>ВТОРИ СРОК</th>
+                    <th className="px-3 py-2 text-center font-semibold border-l border-white/20">ГОДИШНА</th>
+                  </tr>
+                  <tr className="bg-[#1a3a6a]/80 text-white/80 text-[10px]">
+                    <th className="px-3 py-1"></th>
+                    <th className="px-3 py-1 text-center border-l border-white/20 font-medium">Текущи</th>
+                    <th className="px-3 py-1 text-center border-l border-white/10 font-medium">Срочна</th>
+                    <th className="px-3 py-1 text-center border-l border-white/20 font-medium">Текущи</th>
+                    <th className="px-3 py-1 text-center border-l border-white/10 font-medium">Срочна</th>
+                    <th className="px-3 py-1 border-l border-white/20"></th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-100">
+                  {sorted.map((s) => {
+                    const sG = sg(s.id);
+                    const cols = [
+                      sG.filter(g => g.type === "Текуща оценка" && getSrokT(g) === 1),
+                      sG.filter(g => g.type === "Срочна оценка" && getSrokT(g) === 1),
+                      sG.filter(g => g.type === "Текуща оценка" && getSrokT(g) === 2),
+                      sG.filter(g => g.type === "Срочна оценка" && getSrokT(g) === 2),
+                      sG.filter(g => g.type === "Годишна оценка"),
+                    ];
+                    return (
+                      <tr key={s.id} className="align-top hover:bg-gray-50/50">
+                        <td className="px-3 py-2 whitespace-nowrap">
                           <div className="flex items-center gap-1">
-                            <button onClick={() => { const n={...gradesInput}; delete n[s.id]; setGradesInput(n); }}
-                              className={`w-7 h-7 border-2 rounded flex items-center justify-center transition-colors ${!sel ? "border-[#0d9fdb] bg-blue-50" : "border-gray-300 bg-white hover:border-gray-400"}`} />
-                            {[2,3,4,5,6].map((g) => (
-                              <button key={g} onClick={() => setGradesInput({...gradesInput, [s.id]: { value: g, comment: gradesInput[s.id]?.comment || "" }})}
-                                style={{ background: GC[g].bg, color: GC[g].text, outline: sel===g ? "2px solid white" : "none", boxShadow: sel===g ? `0 0 0 3px ${GC[g].bg}` : "none" }}
-                                className="w-7 h-7 rounded text-xs font-bold transition-all hover:opacity-90">{g}</button>
-                            ))}
-                            {sel && <span className="ml-1.5 text-sm font-semibold text-gray-700">{sel}.00</span>}
+                            <span className="text-gray-400 text-xs">{s.number}.</span>
+                            <span className="font-medium text-gray-800 text-xs">{s.firstName} {s.lastName}</span>
+                            {s.isSen && <span className="text-[9px] font-bold bg-purple-100 text-purple-700 px-1 rounded">СОП</span>}
                           </div>
                         </td>
-                        <td className="px-4 py-2.5 hidden sm:table-cell">
-                          {sel ? <input type="text" value={gradesInput[s.id]?.comment || ""} onChange={(e) => setGradesInput({...gradesInput, [s.id]: {...gradesInput[s.id], comment: e.target.value}})} placeholder="Коментар..." className="w-full border border-gray-200 rounded px-2 py-1 text-xs focus:outline-none focus:ring-1 focus:ring-[#1a3a6a]" /> : <span className="text-gray-300 text-xs">—</span>}
-                        </td>
-                      </tr>
-                      {sel && (
-                        <tr key={`${s.id}-comment`} className="sm:hidden bg-blue-50/40">
-                          <td colSpan={2} className="px-4 pb-2.5 pt-0">
-                            <input type="text" value={gradesInput[s.id]?.comment || ""} onChange={(e) => setGradesInput({...gradesInput, [s.id]: {...gradesInput[s.id], comment: e.target.value}})} placeholder="Коментар към оценката..." className="w-full border border-gray-200 rounded px-2 py-1 text-xs focus:outline-none focus:ring-1 focus:ring-[#1a3a6a]" />
+                        {cols.map((cell, ci) => (
+                          <td key={ci} className={`px-2 py-2 border-l border-gray-100`}>
+                            {cell.length === 0 ? <span className="text-gray-200 text-xs">—</span> : (
+                              <div className="flex flex-wrap gap-1">
+                                {cell.map(g => (
+                                  <div key={g.id} className="group relative">
+                                    <button
+                                      onClick={() => setSelectedGradeDetail(selectedGradeDetail?.id === g.id ? null : { id: g.id, value: g.value, type: g.type, comment: g.comment ?? null })}
+                                      style={{ background: GC[g.value as keyof typeof GC]?.bg, color: GC[g.value as keyof typeof GC]?.text }}
+                                      className={`w-7 h-7 rounded font-bold text-sm flex items-center justify-center transition-all hover:opacity-80 ${selectedGradeDetail?.id === g.id ? "ring-2 ring-offset-1 ring-[#1a3a6a]" : ""}`}>
+                                      {g.value}
+                                    </button>
+                                    <button onClick={() => doDelete(() => delGrade(g.id), ["/api/grades"], "Оценката е изтрита.")}
+                                      className="absolute -top-1.5 -right-1.5 w-4 h-4 bg-red-500 text-white rounded-full text-[9px] leading-none flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity z-10">
+                                      ×
+                                    </button>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
                           </td>
-                        </tr>
-                      )}
-                    </Fragment>
-                  );
-                })}
-              </tbody>
-            </table>
+                        ))}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
           )}
+          {/* Detail panel for selected grade */}
+          {selectedGradeDetail && (() => {
+            const g = grades?.find(x => x.id === selectedGradeDetail.id);
+            if (!g) return null;
+            return (
+              <div className="mx-4 my-3 bg-[#1a3a6a]/5 border border-[#1a3a6a]/20 rounded-lg px-4 py-3 flex items-start gap-3">
+                <span style={{ background: GC[g.value as keyof typeof GC]?.bg, color: GC[g.value as keyof typeof GC]?.text }}
+                  className="w-9 h-9 rounded font-bold text-base flex items-center justify-center shrink-0">{g.value}</span>
+                <div className="flex-1 text-xs space-y-0.5">
+                  <div><span className="text-gray-400">Тип: </span><span className="font-medium">{g.type}</span></div>
+                  {g.evaluationType && g.evaluationType !== "Текуща" && <div><span className="text-gray-400">Срок/Вид: </span><span className="font-semibold text-[#1a3a6a]">{g.evaluationType}</span></div>}
+                  <div><span className="text-gray-400">Дата: </span><span className="font-medium">{fmtDate(g.date)}</span></div>
+                  {g.comment && <div><span className="text-gray-400">Коментар: </span><span>{g.comment}</span></div>}
+                </div>
+                <button onClick={() => setSelectedGradeDetail(null)} className="text-gray-400 hover:text-gray-600 text-xl leading-none">×</button>
+              </div>
+            );
+          })()}
         </div>
       )}
 
@@ -606,46 +717,82 @@ export default function ClassDetails() {
       {/* ═══════════════ REMARKS TAB ═══════════════ */}
       {activeTab === "remarks" && (
         <div className="bg-white rounded-b-lg border border-t-0 border-gray-200 overflow-hidden">
+          {/* Header */}
           <div className="px-4 py-3 border-b border-gray-100 bg-gray-50 flex items-center justify-between">
-            <span className="text-sm font-medium text-gray-700">Забележки по математика</span>
-            {pendingRemarks > 0 && (
-              <button onClick={saveRemarks} disabled={createRemarkMutation.isPending}
-                className="flex items-center gap-1.5 px-3 py-1.5 bg-[#1a3a6a] text-white text-xs rounded hover:bg-[#162f57] transition-colors">
-                <Check className="w-3 h-3" /> Запази ({pendingRemarks})
-              </button>
-            )}
+            <span className="text-sm font-semibold text-[#1a3a6a]">Забележки по математика</span>
+            <button onClick={() => { setShowRemarkEntry(!showRemarkEntry); setRemarksInput({}); }}
+              className={`flex items-center gap-1.5 px-3 py-1.5 text-sm rounded transition-colors ${showRemarkEntry ? "bg-gray-200 text-gray-700 hover:bg-gray-300" : "bg-[#1a3a6a] text-white hover:bg-[#162f57]"}`}>
+              <Plus className="w-3.5 h-3.5" /> {showRemarkEntry ? "Затвори" : "Въведи забележка"}
+            </button>
           </div>
-          {sorted.length === 0 ? <div className="p-8 text-center text-gray-400 text-sm">Няма ученици.</div> : (
-            <div className="divide-y divide-gray-100">
-              {sorted.map((s) => {
-                const past = sr(s.id);
-                return (
-                  <div key={s.id} className="px-4 py-3">
-                    <div className="flex items-center gap-1.5 mb-1.5">
-                      <span className="text-gray-400 text-xs">{s.number}.</span>
-                      <span className="font-medium text-sm text-gray-800">{s.firstName} {s.lastName}</span>
-                      {s.isSen && <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold bg-purple-100 text-purple-700 px-1 py-0.5 rounded-sm"><HeartPulse className="w-2.5 h-2.5" />СОП</span>}
-                      {past.length > 0 && <span className="text-[10px] text-amber-600 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded-sm">{past.length} забел.</span>}
+
+          {/* ── Entry form (collapsible) ── */}
+          {showRemarkEntry && (
+            <div className="border-b border-amber-100 bg-amber-50/30">
+              {sorted.length === 0 ? (
+                <div className="p-6 text-center text-gray-400 text-sm">Няма ученици.</div>
+              ) : (
+                <div className="divide-y divide-amber-100">
+                  {sorted.map((s) => (
+                    <div key={s.id} className="px-4 py-2.5">
+                      <div className="flex items-center gap-1.5 mb-1.5">
+                        <span className="text-gray-400 text-xs">{s.number}.</span>
+                        <span className="font-medium text-sm text-gray-800">{s.firstName} {s.lastName}</span>
+                        {s.isSen && <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold bg-purple-100 text-purple-700 px-1 py-0.5 rounded-sm"><HeartPulse className="w-2.5 h-2.5" />СОП</span>}
+                      </div>
+                      <textarea value={remarksInput[s.id] || ""} onChange={(e) => setRemarksInput({...remarksInput, [s.id]: e.target.value})}
+                        placeholder="Напишете забележка..." rows={2}
+                        className="w-full border border-amber-200 rounded px-2 py-1.5 text-xs resize-none focus:outline-none focus:ring-1 focus:ring-amber-400 bg-white" />
                     </div>
-                    <textarea value={remarksInput[s.id] || ""} onChange={(e) => setRemarksInput({...remarksInput, [s.id]: e.target.value})}
-                      placeholder="Напишете забележка..." rows={2}
-                      className="w-full border border-gray-200 rounded px-2 py-1.5 text-xs resize-none focus:outline-none focus:ring-1 focus:ring-[#1a3a6a]" />
-                    {past.length > 0 && (
-                      <div className="mt-1.5 space-y-1">
+                  ))}
+                </div>
+              )}
+              {Object.values(remarksInput).some(r => r?.trim()) && (
+                <div className="px-4 py-3 border-t border-amber-100 flex justify-end gap-2">
+                  <button onClick={() => setRemarksInput({})} className="px-3 py-1.5 text-sm text-gray-600 border border-gray-300 rounded hover:bg-gray-50 transition-colors">Изчисти</button>
+                  <button onClick={saveRemarks} disabled={createRemarkMutation.isPending}
+                    className="flex items-center gap-1.5 px-4 py-1.5 bg-[#1a3a6a] text-white text-sm rounded hover:bg-[#162f57] transition-colors disabled:opacity-60">
+                    <Check className="w-3.5 h-3.5" /> Запази ({Object.values(remarksInput).filter(r => r?.trim()).length})
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* ── Existing remarks list ── */}
+          {sorted.length === 0 ? (
+            <div className="p-8 text-center text-gray-400 text-sm">Няма ученици.</div>
+          ) : (() => {
+            const studentsWithRemarks = sorted.filter(s => sr(s.id).length > 0);
+            return studentsWithRemarks.length === 0 ? (
+              <div className="p-8 text-center text-gray-400 text-sm">Няма въведени забележки. Натиснете „Въведи забележка" за да добавите.</div>
+            ) : (
+              <div className="divide-y divide-gray-100">
+                {studentsWithRemarks.map((s) => {
+                  const past = sr(s.id);
+                  return (
+                    <div key={s.id} className="px-4 py-3">
+                      <div className="flex items-center gap-1.5 mb-2">
+                        <span className="text-gray-400 text-xs">{s.number}.</span>
+                        <span className="font-medium text-sm text-gray-800">{s.firstName} {s.lastName}</span>
+                        {s.isSen && <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold bg-purple-100 text-purple-700 px-1 py-0.5 rounded-sm"><HeartPulse className="w-2.5 h-2.5" />СОП</span>}
+                        <span className="text-[10px] text-amber-600 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded-sm">{past.length} забел.</span>
+                      </div>
+                      <div className="space-y-1">
                         {past.map((r) => (
-                          <div key={r.id} className="text-xs text-gray-500 bg-amber-50 border border-amber-100 rounded px-2 py-1 italic flex items-center justify-between gap-2">
+                          <div key={r.id} className="text-xs text-gray-600 bg-amber-50 border border-amber-100 rounded px-3 py-2 flex items-center justify-between gap-2">
                             <span>„{r.content}"</span>
                             <button onClick={() => doDelete(() => delRemark(r.id), ["/api/remarks"], "Забележката е изтрита.")}
                               className="shrink-0 text-red-400 hover:text-red-600 transition-colors" title="Изтрий"><Trash2 className="w-3 h-3" /></button>
                           </div>
                         ))}
                       </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          )}
+                    </div>
+                  );
+                })}
+              </div>
+            );
+          })()}
         </div>
       )}
 
@@ -749,10 +896,10 @@ export default function ClassDetails() {
                           <tbody>
                             <tr className="align-top">
                               {[
-                                sGrades.filter(g => g.type === "Текуща оценка" && getSrokT(g.date) === 1),
-                                sGrades.filter(g => g.type === "Срочна оценка" && g.evaluationType === "1 срок"),
-                                sGrades.filter(g => g.type === "Текуща оценка" && getSrokT(g.date) === 2),
-                                sGrades.filter(g => g.type === "Срочна оценка" && g.evaluationType === "2 срок"),
+                                sGrades.filter(g => g.type === "Текуща оценка" && getSrokT(g) === 1),
+                                sGrades.filter(g => g.type === "Срочна оценка" && getSrokT(g) === 1),
+                                sGrades.filter(g => g.type === "Текуща оценка" && getSrokT(g) === 2),
+                                sGrades.filter(g => g.type === "Срочна оценка" && getSrokT(g) === 2),
                                 sGrades.filter(g => g.type === "Годишна оценка"),
                               ].map((cell, ci) => (
                                 <td key={ci} className={`px-2 py-2 ${ci > 0 ? "border-l border-gray-100" : ""}`}>
