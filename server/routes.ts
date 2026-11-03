@@ -31,6 +31,14 @@ async function seedDatabase() {
     "Руски език",
     "Немски език",
     "Френски език",
+    "Испански език",
+    "Италиански език",
+    "Латински език",
+    "Околен свят",
+    "Човекът и обществото",
+    "Светът и личността",
+    "Етика и право",
+    "Психология и логика",
   ];
   const existingSubjects = await storage.getSubjects();
   const knownSubjects = new Set(existingSubjects.map((subject) => subject.name.trim().toLocaleLowerCase("bg-BG")));

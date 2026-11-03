@@ -152,7 +152,10 @@ export default function LoginPage({ onLogin }: Props) {
                 Всички без математика
               </button>
             </div>
-            <div className="max-h-48 space-y-1 overflow-y-auto">
+            <p className="mb-2 text-xs text-gray-500">
+              Избрани {selectedTeacherSubjects.filter((id) => subjects.some((subject: any) => subject.id === id && normalize(subject.name) !== "математика")).length} от {subjects.filter((subject: any) => normalize(subject.name) !== "математика").length} предмета
+            </p>
+            <div className="max-h-[50vh] space-y-1 overflow-y-scroll border-y border-blue-100 py-1">
               {subjects.filter((subject: any) => normalize(subject.name) !== "математика").map((subject: any) => (
                 <label key={subject.id} className="flex cursor-pointer items-center gap-2 rounded px-1 py-1 text-sm text-gray-700 hover:bg-white">
                   <input
