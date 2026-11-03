@@ -88,7 +88,7 @@ export default function LoginPage({ onLogin }: Props) {
 
     // 1. Търсим ученик по пълно иmе (собствено + фамилия)
     const match = (students as any[]).find((s: any) => {
-      return normalize(`${s.firstName} ${s.lastName}`) === input;
+      return !s.supportOriginalStudentId && normalize(`${s.firstName} ${s.lastName}`) === input;
     });
 
     if (match) {

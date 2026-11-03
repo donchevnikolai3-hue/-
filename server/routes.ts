@@ -76,6 +76,7 @@ async function seedDatabase() {
   } else {
     await db.insert(schema.classes).values({ name: "Клас подкрепа", isSupport: true });
   }
+  await storage.reconcileLegacySupportStudents();
 }
 
 export async function registerRoutes(

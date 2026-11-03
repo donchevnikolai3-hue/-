@@ -5,11 +5,11 @@ import {
   type InsertAbsence, type InsertRemark, type InsertTest, type InsertTheme, type InsertSchedule,
   type Class, type Student, type Subject, type Grade, type Absence, type Remark, type Test, type Theme, type Schedule
 } from "@shared/schema";
-import { eq, and, desc, inArray } from "drizzle-orm";
+import { eq, and, desc, inArray, isNotNull, isNull } from "drizzle-orm";
 
 export type GradeCreateResult = {
   grade: Grade;
-  movedToSupport: boolean;
+  addedToSupport: boolean;
   originalClassName?: string;
 };
 
@@ -25,6 +25,7 @@ export interface IStorage {
   getStudent(id: number): Promise<Student | undefined>;
   createStudent(student: InsertStudent): Promise<Student>;
   updateStudent(id: number, updates: Partial<InsertStudent>): Promise<Student>;
+  reconcileLegacySupportStudents(): Promise<void>;
   
   // Subjects
   getSubjects(): Promise<Subject[]>;
@@ -107,12 +108,18 @@ export class DatabaseStorage implements IStorage {
         .from(students)
         .where(eq(students.classId, id));
       const studentIds = classStudents.map((student) => student.id);
+      const linkedCopies = studentIds.length > 0
+        ? await tx.select({ id: students.id })
+          .from(students)
+          .where(inArray(students.supportOriginalStudentId, studentIds))
+        : [];
+      const allStudentIds = [...studentIds, ...linkedCopies.map((student) => student.id)];
 
-      if (studentIds.length > 0) {
-        await tx.delete(grades).where(inArray(grades.studentId, studentIds));
-        await tx.delete(absences).where(inArray(absences.studentId, studentIds));
-        await tx.delete(remarks).where(inArray(remarks.studentId, studentIds));
-        await tx.delete(students).where(inArray(students.id, studentIds));
+      if (allStudentIds.length > 0) {
+        await tx.delete(grades).where(inArray(grades.studentId, allStudentIds));
+        await tx.delete(absences).where(inArray(absences.studentId, allStudentIds));
+        await tx.delete(remarks).where(inArray(remarks.studentId, allStudentIds));
+        await tx.delete(students).where(inArray(students.id, allStudentIds));
       }
 
       await tx.delete(themes).where(eq(themes.classId, id));
@@ -140,45 +147,169 @@ export class DatabaseStorage implements IStorage {
   }
 
   async updateStudent(id: number, updates: Partial<InsertStudent>): Promise<Student> {
-    const [updated] = await db.update(students)
-      .set(updates)
-      .where(eq(students.id, id))
-      .returning();
-    if (!updated) throw new Error("Ученикът не е намерен.");
-    return updated;
+    return await db.transaction(async (tx) => {
+      const [current] = await tx.select().from(students).where(eq(students.id, id));
+      if (!current) throw new Error("Ученикът не е намерен.");
+
+      const sourceId = current.supportOriginalStudentId ?? current.id;
+      const sourceUpdates = { ...updates };
+      if (sourceId !== current.id) {
+        delete sourceUpdates.classId;
+      }
+      const [source] = await tx.update(students)
+        .set(sourceUpdates)
+        .where(eq(students.id, sourceId))
+        .returning();
+      if (!source) throw new Error("Основният запис на ученика не е намерен.");
+
+      if (sourceId === current.id) {
+        const nameUpdates: Partial<InsertStudent> = {};
+        if (updates.firstName !== undefined) nameUpdates.firstName = source.firstName;
+        if (updates.lastName !== undefined) nameUpdates.lastName = source.lastName;
+        if (Object.keys(nameUpdates).length > 0) {
+          await tx.update(students)
+            .set(nameUpdates)
+            .where(eq(students.supportOriginalStudentId, sourceId));
+        }
+        return source;
+      }
+
+      const [updatedCopy] = await tx.update(students)
+        .set({ firstName: source.firstName, lastName: source.lastName })
+        .where(eq(students.id, current.id))
+        .returning();
+      await tx.update(students)
+        .set({ firstName: source.firstName, lastName: source.lastName })
+        .where(eq(students.supportOriginalStudentId, sourceId));
+      return updatedCopy;
+    });
+  }
+
+  async reconcileLegacySupportStudents(): Promise<void> {
+    await db.transaction(async (tx) => {
+      const [supportClass] = await tx.select().from(classes).where(eq(classes.isSupport, true));
+      if (!supportClass) return;
+
+      const legacySupportStudents = await tx.select().from(students).where(and(
+        eq(students.classId, supportClass.id),
+        isNotNull(students.supportOriginalClassName),
+        isNull(students.supportOriginalStudentId),
+      ));
+
+      for (const legacy of legacySupportStudents) {
+        const [originalClass] = await tx.select().from(classes)
+          .where(eq(classes.name, legacy.supportOriginalClassName!));
+        if (!originalClass) continue;
+
+        const [existingSource] = await tx.select().from(students).where(and(
+          eq(students.classId, originalClass.id),
+          eq(students.firstName, legacy.firstName),
+          eq(students.lastName, legacy.lastName),
+          eq(students.number, legacy.number),
+        ));
+        const [source] = existingSource
+          ? [existingSource]
+          : await tx.insert(students).values({
+            firstName: legacy.firstName,
+            lastName: legacy.lastName,
+            number: legacy.number,
+            classId: originalClass.id,
+            isSen: legacy.isSen,
+          }).returning();
+
+        if (source.id !== legacy.id) {
+          await tx.update(grades).set({ studentId: source.id }).where(eq(grades.studentId, legacy.id));
+          await tx.update(absences).set({ studentId: source.id }).where(eq(absences.studentId, legacy.id));
+          await tx.update(remarks).set({ studentId: source.id }).where(eq(remarks.studentId, legacy.id));
+        }
+        await tx.update(students)
+          .set({ supportOriginalStudentId: source.id })
+          .where(eq(students.id, legacy.id));
+      }
+    });
   }
 
   async getSubjects(): Promise<Subject[]> {
     return await db.select().from(subjects);
   }
 
+  private async canonicalStudentId(studentId: number): Promise<number> {
+    const [requested] = await db.select().from(students).where(eq(students.id, studentId));
+    if (!requested?.supportOriginalStudentId) return studentId;
+    const [source] = await db.select({ id: students.id })
+      .from(students)
+      .where(eq(students.id, requested.supportOriginalStudentId));
+    return source?.id ?? studentId;
+  }
+
+  private async withSupportAliases<T extends { studentId: number }>(
+    records: T[],
+    requestedStudentId?: number,
+  ): Promise<T[]> {
+    if (requestedStudentId !== undefined) {
+      const [requested] = await db.select().from(students).where(eq(students.id, requestedStudentId));
+      if (requested?.supportOriginalStudentId) {
+        return records.map((record) => ({ ...record, studentId: requestedStudentId }));
+      }
+      return records;
+    }
+
+    const supportCopies = await db.select({
+      id: students.id,
+      supportOriginalStudentId: students.supportOriginalStudentId,
+    }).from(students).where(isNotNull(students.supportOriginalStudentId));
+    const aliases = supportCopies.flatMap((copy) => records
+      .filter((record) => record.studentId === copy.supportOriginalStudentId)
+      .map((record) => ({ ...record, studentId: copy.id })));
+    return [...records, ...aliases];
+  }
+
   async getGrades(studentId?: number, subjectId?: number): Promise<Grade[]> {
     let query = db.select().from(grades);
     const conditions = [];
-    if (studentId !== undefined) conditions.push(eq(grades.studentId, studentId));
+    if (studentId !== undefined) {
+      conditions.push(eq(grades.studentId, await this.canonicalStudentId(studentId)));
+    }
     if (subjectId !== undefined) conditions.push(eq(grades.subjectId, subjectId));
     if (conditions.length > 0) {
       query = query.where(and(...conditions)) as any;
     }
-    return await query;
+    return await this.withSupportAliases(await query, studentId);
   }
 
   async createGrade(grade: InsertGrade): Promise<GradeCreateResult> {
     return await db.transaction(async (tx) => {
-      const [newGrade] = await tx.insert(grades).values(grade).returning();
-      const [student] = await tx.select().from(students).where(eq(students.id, grade.studentId));
-      if (!student) return { grade: newGrade, movedToSupport: false };
+      const [requestedStudent] = await tx.select().from(students)
+        .where(eq(students.id, grade.studentId));
+      const [linkedSource] = requestedStudent?.supportOriginalStudentId
+        ? await tx.select().from(students)
+          .where(eq(students.id, requestedStudent.supportOriginalStudentId))
+        : [];
+      const student = linkedSource ?? requestedStudent;
+      const studentId = student?.id ?? grade.studentId;
+      const [newGrade] = await tx.insert(grades)
+        .values({ ...grade, studentId })
+        .returning();
+      if (!student) return { grade: newGrade, addedToSupport: false };
 
       const [supportClass] = await tx.select().from(classes)
         .where(eq(classes.isSupport, true));
       if (!supportClass || student.classId === supportClass.id) {
-        return { grade: newGrade, movedToSupport: false };
+        return { grade: newGrade, addedToSupport: false };
       }
+
+      const [existingCopy] = await tx.select({ id: students.id })
+        .from(students)
+        .where(and(
+          eq(students.classId, supportClass.id),
+          eq(students.supportOriginalStudentId, student.id),
+        ));
+      if (existingCopy) return { grade: newGrade, addedToSupport: false };
 
       const latestGrades = await tx.select({ value: grades.value })
         .from(grades)
         .where(and(
-          eq(grades.studentId, grade.studentId),
+          eq(grades.studentId, student.id),
           eq(grades.subjectId, grade.subjectId),
         ))
         .orderBy(desc(grades.date), desc(grades.id))
@@ -187,21 +318,24 @@ export class DatabaseStorage implements IStorage {
       if (latestGrades.length === 3 && latestGrades.every((item) => item.value === 2)) {
         const [originalClass] = await tx.select().from(classes)
           .where(eq(classes.id, student.classId));
-        await tx.update(students)
-          .set({
-            classId: supportClass.id,
-            supportOriginalClassName: originalClass?.name ?? "Неизвестен клас",
-            supportSince: new Date(),
-          })
-          .where(eq(students.id, student.id));
+        await tx.insert(students).values({
+          firstName: student.firstName,
+          lastName: student.lastName,
+          number: student.number,
+          classId: supportClass.id,
+          isSen: student.isSen,
+          supportOriginalClassName: originalClass?.name ?? "Неизвестен клас",
+          supportSince: new Date(),
+          supportOriginalStudentId: student.id,
+        });
         return {
           grade: newGrade,
-          movedToSupport: true,
+          addedToSupport: true,
           originalClassName: originalClass?.name ?? "Неизвестен клас",
         };
       }
 
-      return { grade: newGrade, movedToSupport: false };
+      return { grade: newGrade, addedToSupport: false };
     });
   }
 
@@ -212,16 +346,19 @@ export class DatabaseStorage implements IStorage {
   async getAbsences(studentId?: number, subjectId?: number): Promise<Absence[]> {
     let query = db.select().from(absences);
     const conditions = [];
-    if (studentId !== undefined) conditions.push(eq(absences.studentId, studentId));
+    if (studentId !== undefined) {
+      conditions.push(eq(absences.studentId, await this.canonicalStudentId(studentId)));
+    }
     if (subjectId !== undefined) conditions.push(eq(absences.subjectId, subjectId));
     if (conditions.length > 0) {
       query = query.where(and(...conditions)) as any;
     }
-    return await query;
+    return await this.withSupportAliases(await query, studentId);
   }
 
   async createAbsence(absence: InsertAbsence): Promise<Absence> {
-    const [newAbsence] = await db.insert(absences).values(absence).returning();
+    const studentId = await this.canonicalStudentId(absence.studentId);
+    const [newAbsence] = await db.insert(absences).values({ ...absence, studentId }).returning();
     return newAbsence;
   }
 
@@ -236,16 +373,19 @@ export class DatabaseStorage implements IStorage {
   async getRemarks(studentId?: number, subjectId?: number): Promise<Remark[]> {
     let query = db.select().from(remarks);
     const conditions = [];
-    if (studentId !== undefined) conditions.push(eq(remarks.studentId, studentId));
+    if (studentId !== undefined) {
+      conditions.push(eq(remarks.studentId, await this.canonicalStudentId(studentId)));
+    }
     if (subjectId !== undefined) conditions.push(eq(remarks.subjectId, subjectId));
     if (conditions.length > 0) {
       query = query.where(and(...conditions)) as any;
     }
-    return await query;
+    return await this.withSupportAliases(await query, studentId);
   }
 
   async createRemark(remark: InsertRemark): Promise<Remark> {
-    const [newRemark] = await db.insert(remarks).values(remark).returning();
+    const studentId = await this.canonicalStudentId(remark.studentId);
+    const [newRemark] = await db.insert(remarks).values({ ...remark, studentId }).returning();
     return newRemark;
   }
 

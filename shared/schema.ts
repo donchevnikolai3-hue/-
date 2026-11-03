@@ -17,6 +17,7 @@ export const students = pgTable("students", {
   isSen: boolean("is_sen").default(false),
   supportOriginalClassName: text("support_original_class_name"),
   supportSince: timestamp("support_since"),
+  supportOriginalStudentId: integer("support_original_student_id"),
 });
 
 export const subjects = pgTable("subjects", {
@@ -78,8 +79,13 @@ export const schedule = pgTable("schedule", {
   timeTo: text("time_to").notNull(),
 });
 
-export const insertClassSchema = createInsertSchema(classes).omit({ id: true });
-export const insertStudentSchema = createInsertSchema(students).omit({ id: true });
+export const insertClassSchema = createInsertSchema(classes).omit({ id: true, isSupport: true });
+export const insertStudentSchema = createInsertSchema(students).omit({
+  id: true,
+  supportOriginalClassName: true,
+  supportSince: true,
+  supportOriginalStudentId: true,
+});
 export const insertSubjectSchema = createInsertSchema(subjects).omit({ id: true });
 export const insertGradeSchema = createInsertSchema(grades).omit({ id: true }).extend({
   date: z.coerce.date().optional()

@@ -111,7 +111,7 @@ export const api = {
       responses: {
         201: z.custom<{
           grade: typeof grades.$inferSelect;
-          movedToSupport: boolean;
+          addedToSupport: boolean;
           originalClassName?: string;
         }>(),
         400: errorSchemas.validation,

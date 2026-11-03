@@ -299,11 +299,11 @@ export default function ClassDetails() {
           const vidPrefix = gradesType === "Текуща оценка" && gradesVid ? gradesVid : "";
           const finalComment = vidPrefix ? (g.comment ? `${vidPrefix} — ${g.comment}` : vidPrefix) : (g.comment || undefined);
           const result = await createGradeMutation.mutateAsync({ studentId: +k, subjectId: effectiveSubjectId, value: g.value, type: gradesType, evaluationType: evalType, comment: finalComment || undefined, date: new Date(gradesDate) });
-          if (result.movedToSupport) {
+          if (result.addedToSupport) {
             const student = sorted.find((item) => item.id === +k);
             toast({
-              title: "Ученикът е преместен в „Клас подкрепа“",
-              description: `${student ? `${student.firstName} ${student.lastName}` : "Ученикът"} · от ${result.originalClassName ?? currentClass?.name ?? "клас"}`,
+              title: "Ученикът е добавен и в „Клас подкрепа“",
+              description: `${student ? `${student.firstName} ${student.lastName}` : "Ученикът"} остава в ${result.originalClassName ?? currentClass?.name ?? "първоначалния клас"}.`,
             });
           }
           n++;

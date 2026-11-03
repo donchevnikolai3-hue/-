@@ -180,7 +180,7 @@ export default function Dashboard() {
             Сигурен ли си, че искаш да изтриеш <strong>{deleteTarget?.name}</strong>?
           </p>
           <p className="rounded border border-red-200 bg-red-50 p-3 text-sm text-red-800">
-            Това ще изтрие класа, учениците в него и свързаните оценки, отсъствия, отзиви, теми и записи в разписанието. Действието не може да се върне.
+            Това ще изтрие класа, учениците в него, свързаните им записи и техните копия в „Клас подкрепа“. Оценките, отсъствията, отзивите, темите и записите в разписанието ще бъдат премахнати. Действието не може да се върне.
           </p>
           <div className="flex justify-end gap-2 border-t border-gray-100 pt-3">
             <Button variant="ghost" type="button" onClick={() => setDeleteTarget(null)}>Отказ</Button>
