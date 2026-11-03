@@ -3,45 +3,54 @@ import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { api } from "@shared/routes";
 import { z } from "zod";
-
-async function migrateDatabase() {
-  const { pool } = await import('./db');
-  await pool.query(`
-    CREATE TABLE IF NOT EXISTS schedule (
-      id SERIAL PRIMARY KEY,
-      class_id INTEGER NOT NULL,
-      day_of_week INTEGER NOT NULL,
-      period_number INTEGER NOT NULL,
-      time_from TEXT NOT NULL,
-      time_to TEXT NOT NULL
-    )
-  `);
-}
+import { eq } from "drizzle-orm";
 
 async function seedDatabase() {
   const { db } = await import('./db');
   const schema = await import('@shared/schema');
   const { SEED_CLASSES, SEED_STUDENTS } = await import('./seed-data');
 
-  // Seed subjects
+  const subjectNames = [
+    "Математика",
+    "Български език и литература",
+    "Английски език",
+    "История и цивилизации",
+    "География и икономика",
+    "Човекът и природата",
+    "Биология и здравно образование",
+    "Физика и астрономия",
+    "Химия и опазване на околната среда",
+    "Информационни технологии",
+    "Компютърно моделиране и информационни технологии",
+    "Музика",
+    "Изобразително изкуство",
+    "Технологии и предприемачество",
+    "Физическо възпитание и спорт",
+    "Гражданско образование",
+    "Философия",
+    "Руски език",
+    "Немски език",
+    "Френски език",
+  ];
   const existingSubjects = await storage.getSubjects();
-  if (existingSubjects.length === 0) {
-    await db.insert(schema.subjects).values([{ name: "Математика" }]);
+  const knownSubjects = new Set(existingSubjects.map((subject) => subject.name.trim().toLocaleLowerCase("bg-BG")));
+  const missingSubjects = subjectNames
+    .filter((name) => !knownSubjects.has(name.toLocaleLowerCase("bg-BG")))
+    .map((name) => ({ name }));
+  if (missingSubjects.length > 0) {
+    await db.insert(schema.subjects).values(missingSubjects);
   }
 
-  // Seed classes and students
+  // Seed classes and students for a fresh database.
   const existingClasses = await storage.getClasses();
   if (existingClasses.length === 0) {
-    // Insert classes
     const insertedClasses = await db.insert(schema.classes)
       .values(SEED_CLASSES.map(name => ({ name })))
       .returning();
 
-    // Build name → id map
     const classMap: Record<string, number> = {};
     insertedClasses.forEach(c => { classMap[c.name] = c.id; });
 
-    // Insert students
     const studentRows = SEED_STUDENTS
       .filter(s => classMap[s.className])
       .map(s => ({
@@ -56,15 +65,26 @@ async function seedDatabase() {
       await db.insert(schema.students).values(studentRows);
     }
   }
+
+  const supportClass = (await storage.getClasses()).find((item) => item.isSupport || item.name === "Клас подкрепа");
+  if (supportClass) {
+    if (!supportClass.isSupport) {
+      await db.update(schema.classes)
+        .set({ isSupport: true })
+        .where(eq(schema.classes.id, supportClass.id));
+    }
+  } else {
+    await db.insert(schema.classes).values({ name: "Клас подкрепа", isSupport: true });
+  }
 }
 
 export async function registerRoutes(
   httpServer: Server,
   app: Express
 ): Promise<Server> {
-
-  // Migrate then seed
-  migrateDatabase().then(() => seedDatabase()).catch(console.error);
+  // Database schema is applied through Drizzle's dev schema flow.
+  // Seed system records before serving requests so the support class exists.
+  await seedDatabase();
 
   // Temporary bulk import endpoint (for prod sync)
   app.post("/api/admin/import", async (req, res) => {
@@ -107,6 +127,28 @@ export async function registerRoutes(
     }
   });
 
+  app.post("/api/classes/:id/promote", async (req, res) => {
+    try {
+      const id = z.coerce.number().int().positive().parse(req.params.id);
+      const updated = await storage.promoteClass(id);
+      res.json(updated);
+    } catch (err: any) {
+      res.status(err?.message?.includes("не може") ? 403 : 400)
+        .json({ message: err?.message || "Грешка при повишаване на класа." });
+    }
+  });
+
+  app.delete("/api/classes/:id", async (req, res) => {
+    try {
+      const id = z.coerce.number().int().positive().parse(req.params.id);
+      await storage.deleteClass(id);
+      res.json({ success: true });
+    } catch (err: any) {
+      res.status(err?.message?.includes("не може") ? 403 : 400)
+        .json({ message: err?.message || "Грешка при изтриване на класа." });
+    }
+  });
+
   // Students
   app.get(api.students.list.path, async (req, res) => {
     const classId = req.query.classId ? Number(req.query.classId) : undefined;
@@ -142,6 +184,27 @@ export async function registerRoutes(
     }
   });
 
+  app.put("/api/students/:id", async (req, res) => {
+    try {
+      const id = z.coerce.number().int().positive().parse(req.params.id);
+      const updates = z.object({
+        firstName: z.string().trim().min(1).optional(),
+        lastName: z.string().trim().min(1).optional(),
+        number: z.coerce.number().int().positive().optional(),
+        classId: z.coerce.number().int().positive().optional(),
+        isSen: z.coerce.boolean().optional(),
+      }).refine((value) => Object.keys(value).length > 0, "Няма промени за записване.")
+        .parse(req.body);
+      const updated = await storage.updateStudent(id, updates);
+      res.json(updated);
+    } catch (err) {
+      if (err instanceof z.ZodError) {
+        return res.status(400).json({ message: err.errors[0].message });
+      }
+      res.status(500).json({ message: (err as Error).message || "Грешка при редактиране на ученик." });
+    }
+  });
+
   // Subjects
   app.get(api.subjects.list.path, async (req, res) => {
     const data = await storage.getSubjects();
@@ -151,7 +214,8 @@ export async function registerRoutes(
   // Grades
   app.get(api.grades.list.path, async (req, res) => {
     const studentId = req.query.studentId ? Number(req.query.studentId) : undefined;
-    const data = await storage.getGrades(studentId);
+    const subjectId = req.query.subjectId ? Number(req.query.subjectId) : undefined;
+    const data = await storage.getGrades(studentId, subjectId);
     res.json(data);
   });
 
@@ -160,11 +224,11 @@ export async function registerRoutes(
       const input = api.grades.create.input.extend({
         studentId: z.coerce.number(),
         subjectId: z.coerce.number(),
-        value: z.coerce.number(),
+        value: z.coerce.number().int().min(2).max(6),
         date: z.coerce.date().optional()
       }).parse(req.body);
-      const newGrade = await storage.createGrade(input);
-      res.status(201).json(newGrade);
+      const result = await storage.createGrade(input);
+      res.status(201).json(result);
     } catch (err) {
       if (err instanceof z.ZodError) {
         return res.status(400).json({
@@ -190,7 +254,8 @@ export async function registerRoutes(
   // Absences
   app.get(api.absences.list.path, async (req, res) => {
     const studentId = req.query.studentId ? Number(req.query.studentId) : undefined;
-    const data = await storage.getAbsences(studentId);
+    const subjectId = req.query.subjectId ? Number(req.query.subjectId) : undefined;
+    const data = await storage.getAbsences(studentId, subjectId);
     res.json(data);
   });
 
@@ -244,7 +309,8 @@ export async function registerRoutes(
   // Remarks
   app.get(api.remarks.list.path, async (req, res) => {
     const studentId = req.query.studentId ? Number(req.query.studentId) : undefined;
-    const data = await storage.getRemarks(studentId);
+    const subjectId = req.query.subjectId ? Number(req.query.subjectId) : undefined;
+    const data = await storage.getRemarks(studentId, subjectId);
     res.json(data);
   });
 
@@ -253,6 +319,7 @@ export async function registerRoutes(
       const input = api.remarks.create.input.extend({
         studentId: z.coerce.number(),
         subjectId: z.coerce.number(),
+        kind: z.enum(["remark", "praise"]).default("remark"),
         date: z.coerce.date().optional()
       }).parse(req.body);
       const newRemark = await storage.createRemark(input);
@@ -307,7 +374,8 @@ export async function registerRoutes(
   // Themes
   app.get(api.themes.list.path, async (req, res) => {
     const classId = req.query.classId ? Number(req.query.classId) : undefined;
-    const data = await storage.getThemes(classId);
+    const subjectId = req.query.subjectId ? Number(req.query.subjectId) : undefined;
+    const data = await storage.getThemes(classId, subjectId);
     res.json(data);
   });
 
@@ -315,6 +383,7 @@ export async function registerRoutes(
     try {
       const input = api.themes.create.input.extend({
         classId: z.coerce.number(),
+        subjectId: z.coerce.number(),
       }).parse(req.body);
       const newTheme = await storage.createTheme(input);
       res.status(201).json(newTheme);

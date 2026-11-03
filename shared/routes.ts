@@ -11,6 +11,16 @@ import {
   classes, students, subjects, grades, absences, remarks, tests, themes
 } from './schema';
 
+export type {
+  InsertAbsence,
+  InsertClass,
+  InsertGrade,
+  InsertRemark,
+  InsertStudent,
+  InsertTest,
+  InsertTheme,
+} from './schema';
+
 export const errorSchemas = {
   validation: z.object({
     message: z.string(),
@@ -49,6 +59,7 @@ export const api = {
       path: '/api/students' as const,
       input: z.object({
         classId: z.string().optional(),
+        subjectId: z.string().optional(),
       }).optional(),
       responses: {
         200: z.array(z.custom<typeof students.$inferSelect>()),
@@ -87,6 +98,7 @@ export const api = {
       path: '/api/grades' as const,
       input: z.object({
         studentId: z.string().optional(),
+        subjectId: z.string().optional(),
       }).optional(),
       responses: {
         200: z.array(z.custom<typeof grades.$inferSelect>()),
@@ -97,7 +109,11 @@ export const api = {
       path: '/api/grades' as const,
       input: insertGradeSchema,
       responses: {
-        201: z.custom<typeof grades.$inferSelect>(),
+        201: z.custom<{
+          grade: typeof grades.$inferSelect;
+          movedToSupport: boolean;
+          originalClassName?: string;
+        }>(),
         400: errorSchemas.validation,
       },
     },
@@ -108,6 +124,7 @@ export const api = {
       path: '/api/absences' as const,
       input: z.object({
         studentId: z.string().optional(),
+        subjectId: z.string().optional(),
       }).optional(),
       responses: {
         200: z.array(z.custom<typeof absences.$inferSelect>()),
@@ -139,6 +156,7 @@ export const api = {
       path: '/api/remarks' as const,
       input: z.object({
         studentId: z.string().optional(),
+        subjectId: z.string().optional(),
       }).optional(),
       responses: {
         200: z.array(z.custom<typeof remarks.$inferSelect>()),

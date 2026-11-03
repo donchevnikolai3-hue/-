@@ -14,6 +14,7 @@ import ClassDetails from "./pages/classes/[id]";
 import StudentProfile from "./pages/students/[id]";
 import TestsPage from "./pages/tests";
 import SchedulePage from "./pages/schedule";
+import PromoteClassesPage from "./pages/promote-classes";
 
 function Router() {
   const [session, setSession] = useState<Session | null>(getSession);
@@ -42,6 +43,7 @@ function Router() {
         <Route path="/students/:id" component={StudentProfile} />
         <Route path="/tests" component={TestsPage} />
         <Route path="/schedule" component={SchedulePage} />
+        <Route path="/promote-classes" component={PromoteClassesPage} />
         <Route component={NotFound} />
       </Switch>
     </Layout>

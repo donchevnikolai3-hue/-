@@ -1,4 +1,5 @@
 import { useStudents } from "@/hooks/use-students";
+import { useClasses } from "@/hooks/use-classes";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -9,12 +10,14 @@ import { Badge } from "@/components/ui/badge";
 
 export default function StudentsPage() {
   const { data: students, isLoading } = useStudents();
+  const { data: classes = [] } = useClasses();
   const [searchTerm, setSearchTerm] = useState("");
 
-  const filteredStudents = students?.filter(s => 
-    `${s.firstName} ${s.lastName}`.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    s.className.toLowerCase().includes(searchTerm.toLowerCase())
-  ) || [];
+  const filteredStudents = students?.filter((s) => {
+    const className = classes.find((cls) => cls.id === s.classId)?.name ?? "";
+    return `${s.firstName} ${s.lastName}`.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      className.toLowerCase().includes(searchTerm.toLowerCase());
+  }) || [];
 
   return (
     <div className="space-y-6 animate-in fade-in duration-500">
@@ -71,7 +74,7 @@ export default function StudentsPage() {
                       </TableCell>
                       <TableCell>
                         <Badge variant="secondary" className="font-medium bg-primary/10 text-primary hover:bg-primary/20">
-                          {student.className}
+                          {classes.find((cls) => cls.id === student.classId)?.name ?? "—"}
                         </Badge>
                       </TableCell>
                       <TableCell className="text-right pr-6">

@@ -30,3 +30,40 @@ export function useCreateClass() {
     },
   });
 }
+
+export function usePromoteClass() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: number) => {
+      const res = await fetch(`/api/classes/${id}/promote`, {
+        method: "POST",
+        credentials: "include",
+      });
+      const body = await res.json();
+      if (!res.ok) throw new Error(body.message || "Грешка при повишаване на класа.");
+      return body;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [api.classes.list.path] });
+    },
+  });
+}
+
+export function useDeleteClass() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: number) => {
+      const res = await fetch(`/api/classes/${id}`, {
+        method: "DELETE",
+        credentials: "include",
+      });
+      const body = await res.json();
+      if (!res.ok) throw new Error(body.message || "Грешка при изтриване на класа.");
+      return body as { success: boolean };
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [api.classes.list.path] });
+      queryClient.invalidateQueries({ queryKey: [api.students.list.path] });
+    },
+  });
+}

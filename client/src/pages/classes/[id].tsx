@@ -1,9 +1,10 @@
 import { useState, Fragment } from "react";
 import { useRoute, Link } from "wouter";
 import { useQuery } from "@tanstack/react-query";
-import { useStudents, useCreateStudent } from "@/hooks/use-students";
+import { useStudents, useCreateStudent, useUpdateStudent } from "@/hooks/use-students";
 import { useClasses } from "@/hooks/use-classes";
 import { useGrades, useCreateGrade } from "@/hooks/use-grades";
+import { useSubjects } from "@/hooks/use-subjects";
 import { useThemes, useCreateTheme } from "@/hooks/use-themes";
 import { useRemarks, useCreateRemark } from "@/hooks/use-remarks";
 import { useAbsences, useCreateAbsence } from "@/hooks/use-absences";
@@ -11,6 +12,7 @@ import { Button, Dialog, Input } from "@/components/ui/core";
 import { Plus, Check, ChevronLeft, Info, HeartPulse, Trash2, Settings, Eye, AlertTriangle, Clock, ShieldAlert } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient } from "@/lib/queryClient";
+import { getSession, saveSession } from "@/pages/login";
 import type { Schedule } from "@shared/schema";
 
 /* ─── schedule helpers ────────────────────────────────── */
@@ -208,12 +210,27 @@ export default function ClassDetails() {
   const classId = params?.id ? parseInt(params.id) : undefined;
 
   const { data: classes } = useClasses();
+  const { data: subjects = [] } = useSubjects();
+  const currentSession = getSession();
+  const mathSubjectId = subjects.find((subject) => subject.name.trim().toLocaleLowerCase("bg-BG") === "математика")?.id ?? 1;
+  const allowedSubjectIds = currentSession?.role === "teacher" && Array.isArray(currentSession.subjectIds) && currentSession.subjectIds.length > 0
+    ? currentSession.subjectIds
+    : [mathSubjectId];
   const currentClass = classes?.find((c) => c.id === classId);
   const { data: students, isLoading } = useStudents(classId);
-  const { data: themes } = useThemes(classId);
-  const { data: grades } = useGrades();
-  const { data: absences } = useAbsences();
-  const { data: remarks } = useRemarks();
+  const [activeSubjectId, setActiveSubjectId] = useState<number>(() =>
+    currentSession?.role === "teacher" && currentSession.activeSubjectId
+      ? currentSession.activeSubjectId
+      : mathSubjectId,
+  );
+  const effectiveSubjectId = allowedSubjectIds.includes(activeSubjectId)
+    ? activeSubjectId
+    : allowedSubjectIds[0] ?? mathSubjectId;
+  const activeSubjectName = subjects.find((subject) => subject.id === effectiveSubjectId)?.name ?? "Предмет";
+  const { data: themes } = useThemes(classId, effectiveSubjectId);
+  const { data: grades } = useGrades(undefined, effectiveSubjectId);
+  const { data: absences } = useAbsences(undefined, effectiveSubjectId);
+  const { data: remarks } = useRemarks(undefined, effectiveSubjectId);
   const { data: allSchedule = [] } = useQuery<Schedule[]>({ queryKey: ["/api/schedule"] });
 
   const createGradeMutation   = useCreateGrade();
@@ -221,11 +238,15 @@ export default function ClassDetails() {
   const createRemarkMutation  = useCreateRemark();
   const createAbsenceMutation = useCreateAbsence();
   const createStudentMutation = useCreateStudent();
+  const updateStudentMutation = useUpdateStudent();
   const { toast } = useToast();
 
   const [activeTab, setActiveTab] = useState<Tab>("grades");
   const [isAddStudentOpen, setIsAddStudentOpen] = useState(false);
   const [studentForm, setStudentForm] = useState({ firstName: "", lastName: "", number: "", isSen: false });
+  const [isEditNamesOpen, setIsEditNamesOpen] = useState(false);
+  const [editStudentId, setEditStudentId] = useState<number | null>(null);
+  const [editStudentForm, setEditStudentForm] = useState({ firstName: "", lastName: "" });
   const [selectedGradeDetail, setSelectedGradeDetail] = useState<{ id: number; value: number; type: string; comment: string | null } | null>(null);
 
   // Grades
@@ -237,6 +258,7 @@ export default function ClassDetails() {
   const [gradesSrok, setGradesSrok] = useState("2 срок");
   const [showRemarkEntry, setShowRemarkEntry] = useState(false);
   const [viewSubTab, setViewSubTab] = useState<"grades" | "absences">("grades");
+  const [remarkKind, setRemarkKind] = useState<"remark" | "praise">("remark");
 
   // Absences
   const [absencesInput, setAbsencesInput] = useState<{ [sId: number]: AbsenceType }>({});
@@ -276,7 +298,14 @@ export default function ClassDetails() {
           const evalType = gradesSrok;
           const vidPrefix = gradesType === "Текуща оценка" && gradesVid ? gradesVid : "";
           const finalComment = vidPrefix ? (g.comment ? `${vidPrefix} — ${g.comment}` : vidPrefix) : (g.comment || undefined);
-          await createGradeMutation.mutateAsync({ studentId: +k, subjectId: 1, value: g.value, type: gradesType, evaluationType: evalType, comment: finalComment || undefined, date: new Date(gradesDate) });
+          const result = await createGradeMutation.mutateAsync({ studentId: +k, subjectId: effectiveSubjectId, value: g.value, type: gradesType, evaluationType: evalType, comment: finalComment || undefined, date: new Date(gradesDate) });
+          if (result.movedToSupport) {
+            const student = sorted.find((item) => item.id === +k);
+            toast({
+              title: "Ученикът е преместен в „Клас подкрепа“",
+              description: `${student ? `${student.firstName} ${student.lastName}` : "Ученикът"} · от ${result.originalClassName ?? currentClass?.name ?? "клас"}`,
+            });
+          }
           n++;
         }
       }
@@ -292,7 +321,7 @@ export default function ClassDetails() {
       for (const k in absencesInput) {
         const t = absencesInput[+k];
         if (t === null) continue;
-        await createAbsenceMutation.mutateAsync({ studentId: +k, subjectId: 1, value: t === "закъснение" ? "1/3" : "1", isExcused: t === "уважително", date: new Date(absencesDate) });
+        await createAbsenceMutation.mutateAsync({ studentId: +k, subjectId: effectiveSubjectId, value: t === "закъснение" ? "1/3" : "1", isExcused: t === "уважително", date: new Date(absencesDate) });
         n++;
       }
       setAbsencesInput({}); setAbsencesInit(false);
@@ -305,18 +334,18 @@ export default function ClassDetails() {
     try {
       for (const k in remarksInput) {
         const t = remarksInput[+k];
-        if (t?.trim()) { await createRemarkMutation.mutateAsync({ studentId: +k, subjectId: 1, content: t }); n++; }
+        if (t?.trim()) { await createRemarkMutation.mutateAsync({ studentId: +k, subjectId: effectiveSubjectId, content: t, kind: remarkKind }); n++; }
       }
       setRemarksInput({});
       setShowRemarkEntry(false);
-      toast({ title: "Успех", description: `${n} забележка(и) запазена(и).` });
+      toast({ title: "Успех", description: `${n} отзив(а) запазен(и).` });
     } catch (e: any) { toast({ title: "Грешка", description: e.message, variant: "destructive" }); }
   };
 
   const saveTheme = async (title: string) => {
     if (!classId || !title.trim()) return;
     try {
-      await createThemeMutation.mutateAsync({ classId, title });
+      await createThemeMutation.mutateAsync({ classId, subjectId: effectiveSubjectId, title });
       setNewTheme(""); setSelectedPredefined("");
       toast({ title: "Успех", description: "Темата е добавена." });
     } catch (e: any) { toast({ title: "Грешка", description: e.message, variant: "destructive" }); }
@@ -342,6 +371,29 @@ export default function ClassDetails() {
     } catch (e: any) { toast({ title: "Грешка", description: e.message, variant: "destructive" }); }
   };
 
+  const handleEditStudentNames = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editStudentId || !editStudentForm.firstName.trim() || !editStudentForm.lastName.trim()) return;
+    try {
+      await updateStudentMutation.mutateAsync({
+        id: editStudentId,
+        firstName: editStudentForm.firstName.trim(),
+        lastName: editStudentForm.lastName.trim(),
+      });
+      setIsEditNamesOpen(false);
+      setEditStudentId(null);
+      toast({ title: "Успех", description: "Името е обновено." });
+    } catch (e: any) {
+      toast({ title: "Грешка", description: e.message, variant: "destructive" });
+    }
+  };
+
+  const handleSubjectChange = (subjectId: number) => {
+    setActiveSubjectId(subjectId);
+    const session = getSession();
+    if (session?.role === "teacher") saveSession({ ...session, activeSubjectId: subjectId });
+  };
+
   if (!classId) return <div>Невалиден клас</div>;
   if (isLoading) return <div className="p-8 text-center text-gray-400 text-sm">Зареждане...</div>;
 
@@ -353,7 +405,7 @@ export default function ClassDetails() {
   const tabs: { key: Tab; label: string; icon?: React.ReactNode }[] = [
     { key: "grades",   label: "Оценки" },
     { key: "absences", label: "Отсъствия" },
-    { key: "remarks",  label: "Забележки" },
+    { key: "remarks",  label: "Отзиви" },
     { key: "themes",   label: "Теми" },
     { key: "view",     label: "Преглед", icon: <Eye className="w-3.5 h-3.5 inline mr-1" /> },
   ];
@@ -379,9 +431,22 @@ export default function ClassDetails() {
       <div className="bg-white rounded-lg border border-gray-200 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <h1 className="text-base font-bold text-[#1a3a6a]">Въвеждане на данни — {currentClass?.name ?? "..."}</h1>
-          <span className="hidden sm:inline text-xs text-gray-400 bg-gray-100 px-2 py-0.5 rounded">Математика</span>
+          {currentClass?.isSupport && <span className="rounded bg-purple-50 px-2 py-0.5 text-xs font-medium text-purple-700">Защитен клас</span>}
+          <span className="hidden sm:inline text-xs text-gray-400 bg-gray-100 px-2 py-0.5 rounded">{activeSubjectName}</span>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
+          {allowedSubjectIds.length > 1 && (
+            <select
+              value={effectiveSubjectId}
+              onChange={(event) => handleSubjectChange(Number(event.target.value))}
+              aria-label="Избери предмет"
+              className="rounded border border-gray-300 bg-white px-2 py-1.5 text-sm text-gray-700"
+            >
+              {subjects.filter((subject) => allowedSubjectIds.includes(subject.id)).map((subject) => (
+                <option key={subject.id} value={subject.id}>{subject.name}</option>
+              ))}
+            </select>
+          )}
           {hasPending && (
             <button onClick={() => { if (activeTab === "grades") saveGrades(); else if (activeTab === "absences") saveAbsences(); else saveRemarks(); }}
               disabled={createGradeMutation.isPending || createAbsenceMutation.isPending || createRemarkMutation.isPending}
@@ -392,6 +457,9 @@ export default function ClassDetails() {
           )}
           <Link href="/"><button className="flex items-center gap-1.5 px-3 py-1.5 bg-white border border-gray-300 text-gray-600 text-sm rounded hover:bg-gray-50 transition-colors"><ChevronLeft className="w-3.5 h-3.5" /> Назад</button></Link>
           <button onClick={() => setIsAddStudentOpen(true)} className="flex items-center gap-1 px-3 py-1.5 bg-white border border-gray-300 text-gray-600 text-sm rounded hover:bg-gray-50 transition-colors" data-testid="button-add-student"><Plus className="w-3.5 h-3.5" /> Ученик</button>
+          <button onClick={() => { setEditStudentId(null); setEditStudentForm({ firstName: "", lastName: "" }); setIsEditNamesOpen(true); }} className="flex items-center gap-1 px-3 py-1.5 bg-white border border-gray-300 text-gray-600 text-sm rounded hover:bg-gray-50 transition-colors">
+            Редактирай имена
+          </button>
           <button className="p-1.5 text-gray-400 hover:text-gray-600 transition-colors" title="Настройки"><Settings className="w-4 h-4" /></button>
         </div>
       </div>
@@ -412,7 +480,7 @@ export default function ClassDetails() {
         <div className="bg-white rounded-b-lg border border-t-0 border-gray-200 overflow-hidden">
           {/* Header */}
           <div className="px-4 py-3 border-b border-gray-100 bg-gray-50 flex items-center justify-between">
-            <span className="text-sm font-semibold text-[#1a3a6a]">Оценки по математика</span>
+            <span className="text-sm font-semibold text-[#1a3a6a]">Оценки по {activeSubjectName}</span>
             <button onClick={() => { setShowGradeEntry(!showGradeEntry); setGradesInput({}); }}
               className={`flex items-center gap-1.5 px-3 py-1.5 text-sm rounded transition-colors ${showGradeEntry ? "bg-gray-200 text-gray-700 hover:bg-gray-300" : "bg-[#1a3a6a] text-white hover:bg-[#162f57]"}`}>
               <Plus className="w-3.5 h-3.5" /> {showGradeEntry ? "Затвори" : "Въведи оценка"}
@@ -446,7 +514,7 @@ export default function ClassDetails() {
                       <option value="">— без вид —</option>
                       <option>Контролно</option><option>Входно ниво</option><option>Изходно ниво</option>
                       <option>Класна работа 1</option><option>Класна работа 2</option>
-                      <option>Писмено изпитване</option><option>Устно изпитване</option><option>Смарт тест</option>
+                      <option>Контролно</option><option>Входно ниво</option><option>Писмено изпитване</option><option>Устно изпитване</option><option>Смарт тест</option><option>Домашна работа</option>
                     </select>
                   </div>
                 )}
@@ -478,7 +546,8 @@ export default function ClassDetails() {
                             <td className="px-4 py-2.5 w-1/3">
                               <div className="flex items-center gap-1.5">
                                 <span className="text-gray-400 text-xs">{s.number}.</span>
-                                <span className="font-medium text-gray-800 text-sm">{s.firstName} {s.lastName}</span>
+                          <span className="font-medium text-gray-800 text-sm">{s.firstName} {s.lastName}</span>
+                          {s.supportOriginalClassName && <span className="rounded bg-purple-50 px-1 py-0.5 text-[9px] text-purple-700">от {s.supportOriginalClassName}</span>}
                                 {s.isSen && <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold bg-purple-100 text-purple-700 px-1 py-0.5 rounded-sm"><HeartPulse className="w-2.5 h-2.5" />СОП</span>}
                               </div>
                             </td>
@@ -561,7 +630,8 @@ export default function ClassDetails() {
                         <td className="px-3 py-2 whitespace-nowrap">
                           <div className="flex items-center gap-1">
                             <span className="text-gray-400 text-xs">{s.number}.</span>
-                            <span className="font-medium text-gray-800 text-xs">{s.firstName} {s.lastName}</span>
+                          <span className="font-medium text-gray-800 text-xs">{s.firstName} {s.lastName}</span>
+                          {s.supportOriginalClassName && <span className="rounded bg-purple-50 px-1 py-0.5 text-[9px] text-purple-700">от {s.supportOriginalClassName}</span>}
                             {s.isSen && <span className="text-[9px] font-bold bg-purple-100 text-purple-700 px-1 rounded">СОП</span>}
                           </div>
                         </td>
@@ -674,6 +744,7 @@ export default function ClassDetails() {
                         <div className="flex items-center gap-1.5">
                           <span className="text-gray-400 text-xs">{s.number}.</span>
                           <span className="font-medium text-gray-800">{s.firstName} {s.lastName}</span>
+                          {s.supportOriginalClassName && <span className="rounded bg-purple-50 px-1 py-0.5 text-[9px] text-purple-700">от {s.supportOriginalClassName}</span>}
                           {s.isSen && <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold bg-purple-100 text-purple-700 px-1 py-0.5 rounded-sm"><HeartPulse className="w-2.5 h-2.5" />СОП</span>}
                         </div>
                       </td>
@@ -721,16 +792,21 @@ export default function ClassDetails() {
         <div className="bg-white rounded-b-lg border border-t-0 border-gray-200 overflow-hidden">
           {/* Header */}
           <div className="px-4 py-3 border-b border-gray-100 bg-gray-50 flex items-center justify-between">
-            <span className="text-sm font-semibold text-[#1a3a6a]">Забележки по математика</span>
+            <span className="text-sm font-semibold text-[#1a3a6a]">Отзиви по {activeSubjectName}</span>
             <button onClick={() => { setShowRemarkEntry(!showRemarkEntry); setRemarksInput({}); }}
               className={`flex items-center gap-1.5 px-3 py-1.5 text-sm rounded transition-colors ${showRemarkEntry ? "bg-gray-200 text-gray-700 hover:bg-gray-300" : "bg-[#1a3a6a] text-white hover:bg-[#162f57]"}`}>
-              <Plus className="w-3.5 h-3.5" /> {showRemarkEntry ? "Затвори" : "Въведи забележка"}
+              <Plus className="w-3.5 h-3.5" /> {showRemarkEntry ? "Затвори" : "Въведи отзив"}
             </button>
           </div>
 
           {/* ── Entry form (collapsible) ── */}
           {showRemarkEntry && (
             <div className="border-b border-amber-100 bg-amber-50/30">
+              <div className="flex items-center gap-2 border-b border-amber-100 px-4 py-3">
+                <span className="text-xs font-medium text-gray-600">Вид отзив:</span>
+                <button type="button" onClick={() => setRemarkKind("remark")} className={`rounded px-3 py-1.5 text-xs font-medium ${remarkKind === "remark" ? "bg-amber-600 text-white" : "border border-amber-200 bg-white text-gray-700"}`}>Забележка</button>
+                <button type="button" onClick={() => setRemarkKind("praise")} className={`rounded px-3 py-1.5 text-xs font-medium ${remarkKind === "praise" ? "bg-green-600 text-white" : "border border-green-200 bg-white text-gray-700"}`}>Похвала</button>
+              </div>
               {sorted.length === 0 ? (
                 <div className="p-6 text-center text-gray-400 text-sm">Няма ученици.</div>
               ) : (
@@ -740,11 +816,12 @@ export default function ClassDetails() {
                       <div className="flex items-center gap-1.5 mb-1.5">
                         <span className="text-gray-400 text-xs">{s.number}.</span>
                         <span className="font-medium text-sm text-gray-800">{s.firstName} {s.lastName}</span>
+                        {s.supportOriginalClassName && <span className="rounded bg-purple-50 px-1 py-0.5 text-[9px] text-purple-700">от {s.supportOriginalClassName}</span>}
                         {s.isSen && <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold bg-purple-100 text-purple-700 px-1 py-0.5 rounded-sm"><HeartPulse className="w-2.5 h-2.5" />СОП</span>}
                       </div>
                       <textarea value={remarksInput[s.id] || ""} onChange={(e) => setRemarksInput({...remarksInput, [s.id]: e.target.value})}
-                        placeholder="Напишете забележка..." rows={2}
-                        className="w-full border border-amber-200 rounded px-2 py-1.5 text-xs resize-none focus:outline-none focus:ring-1 focus:ring-amber-400 bg-white" />
+                        placeholder={remarkKind === "praise" ? "Напишете похвала..." : "Напишете забележка..."} rows={2}
+                        className={`w-full rounded border px-2 py-1.5 text-xs resize-none focus:outline-none focus:ring-1 bg-white ${remarkKind === "praise" ? "border-green-200 focus:ring-green-400" : "border-amber-200 focus:ring-amber-400"}`} />
                     </div>
                   ))}
                 </div>
@@ -767,7 +844,7 @@ export default function ClassDetails() {
           ) : (() => {
             const studentsWithRemarks = sorted.filter(s => sr(s.id).length > 0);
             return studentsWithRemarks.length === 0 ? (
-              <div className="p-8 text-center text-gray-400 text-sm">Няма въведени забележки. Натиснете „Въведи забележка" за да добавите.</div>
+              <div className="p-8 text-center text-gray-400 text-sm">Няма въведени отзиви. Натиснете „Въведи отзив“, за да добавите.</div>
             ) : (
               <div className="divide-y divide-gray-100">
                 {studentsWithRemarks.map((s) => {
@@ -778,13 +855,13 @@ export default function ClassDetails() {
                         <span className="text-gray-400 text-xs">{s.number}.</span>
                         <span className="font-medium text-sm text-gray-800">{s.firstName} {s.lastName}</span>
                         {s.isSen && <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold bg-purple-100 text-purple-700 px-1 py-0.5 rounded-sm"><HeartPulse className="w-2.5 h-2.5" />СОП</span>}
-                        <span className="text-[10px] text-amber-600 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded-sm">{past.length} забел.</span>
+                        <span className="text-[10px] text-amber-600 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded-sm">{past.length} отз.</span>
                       </div>
                       <div className="space-y-1">
                         {past.map((r) => (
-                          <div key={r.id} className="text-xs text-gray-600 bg-amber-50 border border-amber-100 rounded px-3 py-2 flex items-center justify-between gap-2">
-                            <span>„{r.content}"</span>
-                            <button onClick={() => doDelete(() => delRemark(r.id), ["/api/remarks"], "Забележката е изтрита.")}
+                          <div key={r.id} className={`text-xs rounded border px-3 py-2 flex items-center justify-between gap-2 ${r.kind === "praise" ? "bg-green-50 border-green-100 text-green-800" : "bg-amber-50 border-amber-100 text-gray-600"}`}>
+                            <span><strong>{r.kind === "praise" ? "Похвала: " : "Забележка: "}</strong>„{r.content}"</span>
+                            <button onClick={() => doDelete(() => delRemark(r.id), ["/api/remarks"], "Отзивът е изтрит.")}
                               className="shrink-0 text-red-400 hover:text-red-600 transition-colors" title="Изтрий"><Trash2 className="w-3 h-3" /></button>
                           </div>
                         ))}
@@ -802,7 +879,7 @@ export default function ClassDetails() {
       {activeTab === "themes" && (
         <div className="bg-white rounded-b-lg border border-t-0 border-gray-200 overflow-hidden">
           <div className="px-4 py-3 border-b border-gray-100 bg-gray-50">
-            <span className="text-sm font-medium text-gray-700">Теми по математика</span>
+            <span className="text-sm font-medium text-gray-700">Теми по {activeSubjectName}</span>
           </div>
           <div className="p-4 space-y-4">
             {/* Predefined themes */}
@@ -846,6 +923,7 @@ export default function ClassDetails() {
                   <div key={t.id} className="flex items-center gap-2 px-3 py-2 bg-blue-50 border border-blue-100 rounded text-sm text-gray-700 group">
                     <span className="text-gray-400 text-xs w-5 shrink-0">{i+1}.</span>
                     <span className="flex-1">{t.title}</span>
+                    <span className="shrink-0 rounded bg-white/60 px-1.5 py-0.5 text-[10px] text-gray-400">{fmtDate(t.date)}</span>
                     <button onClick={() => doDelete(() => delTheme(t.id), ["/api/themes"], "Темата е изтрита.")}
                       className="opacity-0 group-hover:opacity-100 text-red-400 hover:text-red-600 transition-all" title="Изтрий">
                       <Trash2 className="w-3.5 h-3.5" />
@@ -960,6 +1038,7 @@ export default function ClassDetails() {
                   <div className="px-3 py-2 bg-[#1a3a6a]/5 border-b border-gray-100 flex items-center gap-2">
                     <span className="text-gray-500 text-xs">{s.number}.</span>
                     <span className="font-semibold text-[#1a3a6a] text-sm">{s.firstName} {s.lastName}</span>
+                    {s.supportOriginalClassName && <span className="rounded bg-purple-50 px-1 py-0.5 text-[9px] text-purple-700">от {s.supportOriginalClassName}</span>}
                     {s.isSen && <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold bg-purple-100 text-purple-700 px-1 py-0.5 rounded-sm"><HeartPulse className="w-2.5 h-2.5" />СОП</span>}
                     {sAbsences.length > 0 && <span className="ml-auto text-[10px] text-red-600 bg-red-50 border border-red-200 px-1.5 py-0.5 rounded">{sAbsences.length} отс.</span>}
                   </div>
@@ -985,29 +1064,6 @@ export default function ClassDetails() {
             })
           )}
 
-          {/* Themes in view */}
-          <div className="bg-white rounded-lg border border-gray-200 overflow-hidden">
-            <div className="px-4 py-2.5 bg-[#1a3a6a]/5 border-b border-gray-100">
-              <span className="font-semibold text-[#1a3a6a] text-sm">Теми по математика ({themes?.length ?? 0})</span>
-            </div>
-            <div className="p-4">
-              {themes?.length === 0 ? <p className="text-xs text-gray-300">Няма добавени теми.</p> : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
-                  {themes?.map((t, i) => (
-                    <div key={t.id} className="group flex items-center gap-2 px-3 py-2 bg-blue-50 border border-blue-100 rounded text-xs text-gray-700">
-                      <span className="text-gray-400 shrink-0">{i+1}.</span>
-                      <span className="flex-1">{t.title}</span>
-                      <span className="text-[10px] text-gray-400 shrink-0 bg-white/60 rounded px-1.5 py-0.5">{fmtDate((t as any).date)}</span>
-                      <button onClick={() => doDelete(() => delTheme(t.id), ["/api/themes"], "Темата е изтрита.")}
-                        className="opacity-0 group-hover:opacity-100 text-red-400 hover:text-red-600 transition-all shrink-0" title="Изтрий">
-                        <Trash2 className="w-3 h-3" />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
         </div>
       )}
 
@@ -1039,6 +1095,44 @@ export default function ClassDetails() {
           <div className="flex justify-end gap-2 pt-3 border-t border-gray-100">
             <Button variant="ghost" type="button" onClick={() => setIsAddStudentOpen(false)}>Отказ</Button>
             <Button type="submit" isLoading={createStudentMutation.isPending}>Добави</Button>
+          </div>
+        </form>
+      </Dialog>
+
+      <Dialog isOpen={isEditNamesOpen} onClose={() => setIsEditNamesOpen(false)} title="Редактиране на имена">
+        <form onSubmit={handleEditStudentNames} className="space-y-4">
+          <div className="space-y-1">
+            <label className="text-sm font-medium text-gray-700">Ученик</label>
+            <select
+              value={editStudentId ?? ""}
+              onChange={(event) => {
+                const id = Number(event.target.value);
+                const student = sorted.find((item) => item.id === id);
+                setEditStudentId(student?.id ?? null);
+                setEditStudentForm({ firstName: student?.firstName ?? "", lastName: student?.lastName ?? "" });
+              }}
+              className="w-full rounded border border-gray-300 bg-white px-3 py-2 text-sm"
+              required
+            >
+              <option value="">Избери ученик...</option>
+              {sorted.map((student) => (
+                <option key={student.id} value={student.id}>{student.firstName} {student.lastName}</option>
+              ))}
+            </select>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1">
+              <label className="text-sm font-medium text-gray-700">Име</label>
+              <Input required value={editStudentForm.firstName} onChange={(event) => setEditStudentForm((current) => ({ ...current, firstName: event.target.value }))} />
+            </div>
+            <div className="space-y-1">
+              <label className="text-sm font-medium text-gray-700">Фамилия</label>
+              <Input required value={editStudentForm.lastName} onChange={(event) => setEditStudentForm((current) => ({ ...current, lastName: event.target.value }))} />
+            </div>
+          </div>
+          <div className="flex justify-end gap-2 border-t border-gray-100 pt-3">
+            <Button variant="ghost" type="button" onClick={() => setIsEditNamesOpen(false)}>Отказ</Button>
+            <Button type="submit" isLoading={updateStudentMutation.isPending}>Запази името</Button>
           </div>
         </form>
       </Dialog>

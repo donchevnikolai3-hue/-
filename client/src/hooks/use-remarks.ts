@@ -1,12 +1,13 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, type InsertRemark } from "@shared/routes";
 
-export function useRemarks(studentId?: number) {
+export function useRemarks(studentId?: number, subjectId?: number) {
   return useQuery({
-    queryKey: [api.remarks.list.path, studentId],
+    queryKey: [api.remarks.list.path, studentId, subjectId],
     queryFn: async () => {
       const url = new URL(api.remarks.list.path, window.location.origin);
       if (studentId) url.searchParams.append("studentId", studentId.toString());
+      if (subjectId) url.searchParams.append("subjectId", subjectId.toString());
       
       const res = await fetch(url.toString(), { credentials: "include" });
       if (!res.ok) throw new Error("Грешка при зареждане на забележките.");

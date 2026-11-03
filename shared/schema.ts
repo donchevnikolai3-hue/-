@@ -5,6 +5,7 @@ import { z } from "zod";
 export const classes = pgTable("classes", {
   id: serial("id").primaryKey(),
   name: text("name").notNull(),
+  isSupport: boolean("is_support").notNull().default(false),
 });
 
 export const students = pgTable("students", {
@@ -14,6 +15,8 @@ export const students = pgTable("students", {
   number: integer("number").notNull(),
   classId: integer("class_id").notNull(),
   isSen: boolean("is_sen").default(false),
+  supportOriginalClassName: text("support_original_class_name"),
+  supportSince: timestamp("support_since"),
 });
 
 export const subjects = pgTable("subjects", {
@@ -46,6 +49,7 @@ export const remarks = pgTable("remarks", {
   studentId: integer("student_id").notNull(),
   subjectId: integer("subject_id").notNull(),
   content: text("content").notNull(),
+  kind: text("kind").notNull().default("remark"), // remark | praise
   date: timestamp("date").defaultNow(),
 });
 
@@ -59,6 +63,7 @@ export const tests = pgTable("tests", {
 export const themes = pgTable("themes", {
   id: serial("id").primaryKey(),
   classId: integer("class_id").notNull(),
+  subjectId: integer("subject_id").notNull().default(1),
   title: text("title").notNull(),
   description: text("description"),
   date: timestamp("date").defaultNow(),

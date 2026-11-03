@@ -5,6 +5,7 @@ import { BookOpen, LogOut, GraduationCap, Clock, MessageSquare } from "lucide-re
 import { useGrades } from "@/hooks/use-grades";
 import { useAbsences } from "@/hooks/use-absences";
 import { useRemarks } from "@/hooks/use-remarks";
+import { useSubjects } from "@/hooks/use-subjects";
 import type { Session } from "./login";
 
 type Tab = "grades" | "absences" | "remarks";
@@ -41,7 +42,7 @@ interface Props {
 function getSrok(date: string | Date | null | undefined): 1 | 2 {
   if (!date) return 1;
   const m = new Date(date).getMonth() + 1;
-  return m >= 2 && m <= 6 ? 2 : 1;
+  return m >= 2 && m <= 8 ? 2 : 1;
 }
 
 const GC_INLINE: Record<number, string> = {
@@ -75,26 +76,28 @@ export default function MyGradesPage({ session, onLogout }: Props) {
   const { data: grades = [], isLoading: gLoad } = useGrades(session.studentId);
   const { data: absences = [], isLoading: aLoad } = useAbsences(session.studentId);
   const { data: remarks = [], isLoading: rLoad } = useRemarks(session.studentId);
+  const { data: subjects = [] } = useSubjects();
 
   const sortedGrades = [...grades].sort(
-    (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()
+    (a, b) => new Date(b.date ?? 0).getTime() - new Date(a.date ?? 0).getTime()
   );
   const sortedAbsences = [...absences].sort(
-    (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()
+    (a, b) => new Date(b.date ?? 0).getTime() - new Date(a.date ?? 0).getTime()
   );
   const sortedRemarks = [...remarks].sort(
-    (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()
+    (a, b) => new Date(b.date ?? 0).getTime() - new Date(a.date ?? 0).getTime()
   );
 
   const totalAbsences = absences.filter((a) => a.value !== "1/3").length;
   const unexcused = absences.filter((a) => a.value !== "1/3" && !a.isExcused).length;
   const excused = absences.filter((a) => a.value !== "1/3" && a.isExcused).length;
   const late = absences.filter((a) => a.value === "1/3").length;
+  const gradeSubjects = subjects.filter((subject) => grades.some((grade) => grade.subjectId === subject.id));
 
   const tabs: { key: Tab; label: string; icon: React.ReactNode; count?: number }[] = [
     { key: "grades", label: "Оценки", icon: <GraduationCap className="w-4 h-4" />, count: grades.length },
     { key: "absences", label: "Отсъствия", icon: <Clock className="w-4 h-4" />, count: totalAbsences },
-    { key: "remarks", label: "Забележки", icon: <MessageSquare className="w-4 h-4" />, count: remarks.length },
+    { key: "remarks", label: "Отзиви", icon: <MessageSquare className="w-4 h-4" />, count: remarks.length },
   ];
 
   return (
@@ -142,7 +145,7 @@ export default function MyGradesPage({ session, onLogout }: Props) {
             </div>
             <div>
               <div className="font-bold text-gray-900 text-lg leading-tight">{session.name}</div>
-              <div className="text-sm text-gray-500 mt-0.5">{session.className} · Математика</div>
+              <div className="text-sm text-gray-500 mt-0.5">{session.className} · Ученически дневник</div>
             </div>
           </div>
 
@@ -197,34 +200,31 @@ export default function MyGradesPage({ session, onLogout }: Props) {
                         </tr>
                       </thead>
                       <tbody>
-                        <tr className="border-b border-gray-100 align-top">
-                          <td className="px-3 py-3 font-semibold text-[#1a3a6a] text-xs leading-tight">Математика</td>
-                          {/* Текущи 1 срок */}
-                          <td className="px-3 py-3 border-l border-gray-100">
-                            <GradeChips grades={grades.filter(g => g.type === "Текуща оценка" && getSrok(g.date) === 1)}
-                              selectedId={selectedGradeId} onSelect={setSelectedGradeId} />
-                          </td>
-                          {/* Срочна 1 */}
-                          <td className="px-3 py-3 border-l border-gray-100 text-center">
-                            <GradeChips grades={grades.filter(g => g.type === "Срочна оценка" && g.evaluationType === "1 срок")}
-                              selectedId={selectedGradeId} onSelect={setSelectedGradeId} />
-                          </td>
-                          {/* Текущи 2 срок */}
-                          <td className="px-3 py-3 border-l border-gray-100">
-                            <GradeChips grades={grades.filter(g => g.type === "Текуща оценка" && getSrok(g.date) === 2)}
-                              selectedId={selectedGradeId} onSelect={setSelectedGradeId} />
-                          </td>
-                          {/* Срочна 2 */}
-                          <td className="px-3 py-3 border-l border-gray-100 text-center">
-                            <GradeChips grades={grades.filter(g => g.type === "Срочна оценка" && g.evaluationType === "2 срок")}
-                              selectedId={selectedGradeId} onSelect={setSelectedGradeId} />
-                          </td>
-                          {/* Годишна */}
-                          <td className="px-3 py-3 border-l border-gray-100 text-center">
-                            <GradeChips grades={grades.filter(g => g.type === "Годишна оценка")}
-                              selectedId={selectedGradeId} onSelect={setSelectedGradeId} />
-                          </td>
-                        </tr>
+                        {gradeSubjects.map((subject) => (
+                          <tr key={subject.id} className="border-b border-gray-100 align-top">
+                            <td className="px-3 py-3 font-semibold text-[#1a3a6a] text-xs leading-tight">{subject.name}</td>
+                            <td className="px-3 py-3 border-l border-gray-100">
+                              <GradeChips grades={grades.filter(g => g.subjectId === subject.id && g.type === "Текуща оценка" && getSrok(g.date) === 1)}
+                                selectedId={selectedGradeId} onSelect={setSelectedGradeId} />
+                            </td>
+                            <td className="px-3 py-3 border-l border-gray-100 text-center">
+                              <GradeChips grades={grades.filter(g => g.subjectId === subject.id && g.type === "Срочна оценка" && g.evaluationType === "1 срок")}
+                                selectedId={selectedGradeId} onSelect={setSelectedGradeId} />
+                            </td>
+                            <td className="px-3 py-3 border-l border-gray-100">
+                              <GradeChips grades={grades.filter(g => g.subjectId === subject.id && g.type === "Текуща оценка" && getSrok(g.date) === 2)}
+                                selectedId={selectedGradeId} onSelect={setSelectedGradeId} />
+                            </td>
+                            <td className="px-3 py-3 border-l border-gray-100 text-center">
+                              <GradeChips grades={grades.filter(g => g.subjectId === subject.id && g.type === "Срочна оценка" && g.evaluationType === "2 срок")}
+                                selectedId={selectedGradeId} onSelect={setSelectedGradeId} />
+                            </td>
+                            <td className="px-3 py-3 border-l border-gray-100 text-center">
+                              <GradeChips grades={grades.filter(g => g.subjectId === subject.id && g.type === "Годишна оценка")}
+                                selectedId={selectedGradeId} onSelect={setSelectedGradeId} />
+                            </td>
+                          </tr>
+                        ))}
                       </tbody>
                     </table>
                   </div>
@@ -307,7 +307,7 @@ export default function MyGradesPage({ session, onLogout }: Props) {
                           a.isExcused ? "bg-green-500" :
                           "bg-red-500"
                         }`} />
-                        <span className="flex-1 text-sm text-gray-700">{absenceLabel(a.value, a.isExcused)}</span>
+                        <span className="flex-1 text-sm text-gray-700">{absenceLabel(a.value, a.isExcused ?? false)}</span>
                         <span className="text-xs text-gray-400">{fmtDate(a.date)}</span>
                       </div>
                     ))}
@@ -317,18 +317,21 @@ export default function MyGradesPage({ session, onLogout }: Props) {
             </div>
           )}
 
-          {/* ── ЗАБЕЛЕЖКИ ── */}
+          {/* ── ОТЗИВИ ── */}
           {tab === "remarks" && (
             <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
               {rLoad ? (
                 <div className="p-8 text-center text-sm text-gray-400">Зареждане...</div>
               ) : sortedRemarks.length === 0 ? (
-                <div className="p-10 text-center text-gray-400 text-sm">Няма записани забележки.</div>
+                <div className="p-10 text-center text-gray-400 text-sm">Няма записани отзиви.</div>
               ) : (
                 <div className="divide-y divide-gray-100">
                   {sortedRemarks.map((r) => (
-                    <div key={r.id} className="px-5 py-3.5">
+                    <div key={r.id} className={`px-5 py-3.5 ${r.kind === "praise" ? "bg-green-50/50" : ""}`}>
                       <div className="flex justify-between items-start gap-4">
+                        <span className={`shrink-0 rounded px-2 py-1 text-xs font-semibold ${r.kind === "praise" ? "bg-green-100 text-green-800" : "bg-amber-100 text-amber-800"}`}>
+                          {r.kind === "praise" ? "Похвала" : "Забележка"}
+                        </span>
                         <p className="text-sm text-gray-800 flex-1">{r.content}</p>
                         <span className="text-xs text-gray-400 shrink-0">{fmtDate(r.date)}</span>
                       </div>

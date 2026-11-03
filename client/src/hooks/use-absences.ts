@@ -1,12 +1,13 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, buildUrl, type InsertAbsence } from "@shared/routes";
 
-export function useAbsences(studentId?: number) {
+export function useAbsences(studentId?: number, subjectId?: number) {
   return useQuery({
-    queryKey: [api.absences.list.path, studentId],
+    queryKey: [api.absences.list.path, studentId, subjectId],
     queryFn: async () => {
       const url = new URL(api.absences.list.path, window.location.origin);
       if (studentId) url.searchParams.append("studentId", studentId.toString());
+      if (subjectId) url.searchParams.append("subjectId", subjectId.toString());
       
       const res = await fetch(url.toString(), { credentials: "include" });
       if (!res.ok) throw new Error("Грешка при зареждане на отсъствията.");

@@ -7,6 +7,7 @@ import { useGrades, useCreateGrade } from "@/hooks/use-grades";
 import { useAbsences, useCreateAbsence } from "@/hooks/use-absences";
 import { useRemarks, useCreateRemark } from "@/hooks/use-remarks";
 import { useSubjects } from "@/hooks/use-subjects";
+import { getSession } from "@/pages/login";
 import { Button, Card, Dialog, Input, Select, Textarea, Badge, cn } from "@/components/ui/core";
 import { ArrowLeft, User, GraduationCap, Clock, AlertTriangle, HeartPulse, Plus, MessageSquare } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
@@ -33,6 +34,11 @@ export default function StudentProfile() {
 
   const { data: student, isLoading: isStudentLoading } = useStudent(studentId as number);
   const { data: subjects } = useSubjects();
+  const teacherSession = getSession();
+  const allowedSubjectIds = teacherSession?.role === "teacher" && Array.isArray(teacherSession.subjectIds)
+    ? teacherSession.subjectIds
+    : subjects?.map((subject) => subject.id) ?? [];
+  const visibleSubjects = subjects?.filter((subject) => allowedSubjectIds.includes(subject.id)) ?? [];
   
   const { data: grades } = useGrades(studentId);
   const { data: absences } = useAbsences(studentId);
@@ -59,14 +65,19 @@ export default function StudentProfile() {
   const handleAddGrade = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
+    const gradeType = fd.get("type") as string;
+    const term = fd.get("term") as string;
+    const evaluationKind = fd.get("evaluationKind") as string;
+    const typedComment = (fd.get("comment") as string) || "";
+    const comment = [evaluationKind, typedComment].filter(Boolean).join(" — ") || null;
     try {
       await createGrade.mutateAsync({
         studentId,
         subjectId: parseInt(fd.get("subjectId") as string),
-        value: parseInt(fd.get("value") as string),
-        type: fd.get("type") as string,
-        evaluationType: fd.get("evaluationType") as string,
-        comment: (fd.get("comment") as string) || null,
+        value: Number(fd.get("value")),
+        type: gradeType,
+        evaluationType: gradeType === "Годишна оценка" ? "Годишна" : term,
+        comment,
         date: new Date(fd.get("date") as string),
       });
       setIsGradeOpen(false);
@@ -101,6 +112,7 @@ export default function StudentProfile() {
         studentId,
         subjectId: parseInt(fd.get("subjectId") as string),
         content: fd.get("content") as string,
+        kind: fd.get("kind") as "remark" | "praise",
         date: new Date(fd.get("date") as string),
       });
       setIsRemarkOpen(false);
@@ -159,7 +171,7 @@ export default function StudentProfile() {
           onClick={() => setActiveTab("remarks")}
           className={cn("flex-1 flex items-center justify-center gap-2 py-3 px-4 rounded-lg font-semibold text-sm transition-all", activeTab === "remarks" ? "bg-white text-primary shadow-sm" : "text-slate-600 hover:bg-slate-200")}
         >
-          <AlertTriangle className="w-5 h-5" /> Забележки
+          <AlertTriangle className="w-5 h-5" /> Отзиви
         </button>
       </div>
 
@@ -261,19 +273,19 @@ export default function StudentProfile() {
         {activeTab === "remarks" && (
           <div>
             <div className="p-6 border-b border-slate-100 flex justify-between items-center bg-slate-50/50">
-              <h3 className="text-lg font-bold text-slate-800">Забележки и отзиви</h3>
+              <h3 className="text-lg font-bold text-slate-800">Отзиви</h3>
               <Button onClick={() => setIsRemarkOpen(true)} className="gap-2 shadow-sm">
-                <Plus className="w-4 h-4" /> Въведи забележка
+                <Plus className="w-4 h-4" /> Въведи отзив
               </Button>
             </div>
             <div className="p-6 space-y-4">
               {remarks?.length === 0 ? (
-                <div className="text-center text-slate-500 py-12">Няма въведени забележки.</div>
+                <div className="text-center text-slate-500 py-12">Няма въведени отзиви.</div>
               ) : (
                 remarks?.sort((a,b) => new Date(b.date || 0).getTime() - new Date(a.date || 0).getTime()).map(remark => (
-                  <div key={remark.id} className="p-5 rounded-xl border border-rose-100 bg-rose-50/30 flex gap-4">
-                     <div className="w-10 h-10 rounded-full bg-rose-100 text-rose-500 flex items-center justify-center shrink-0">
-                        <AlertTriangle className="w-5 h-5" />
+                  <div key={remark.id} className={`p-5 rounded-xl border flex gap-4 ${remark.kind === "praise" ? "border-green-100 bg-green-50/40" : "border-rose-100 bg-rose-50/30"}`}>
+                     <div className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${remark.kind === "praise" ? "bg-green-100 text-green-600" : "bg-rose-100 text-rose-500"}`}>
+                        <MessageSquare className="w-5 h-5" />
                      </div>
                      <div>
                        <div className="flex gap-2 items-center mb-2">
@@ -305,27 +317,44 @@ export default function StudentProfile() {
               <label className="text-sm font-semibold text-slate-700">Предмет</label>
               <Select required name="subjectId">
                 <option value="">Изберете предмет...</option>
-                {subjects?.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+                          {visibleSubjects.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
               </Select>
             </div>
             <div className="space-y-2">
               <label className="text-sm font-semibold text-slate-700">Оценка</label>
-              <Input required type="number" min="2" max="6" name="value" placeholder="Напр. 5" className="text-lg font-bold" />
+              <Select required name="value" defaultValue="5" className="text-lg font-bold">
+                <option value="2">2 — Слаб</option>
+                <option value="3">3 — Среден</option>
+                <option value="4">4 — Добър</option>
+                <option value="5">5 — Много добър</option>
+                <option value="6">6 — Отличен</option>
+              </Select>
             </div>
             <div className="space-y-2">
               <label className="text-sm font-semibold text-slate-700">Тип</label>
-              <Select required name="type" defaultValue="Текуща">
-                <option value="Текуща">Текуща</option>
-                <option value="Срочна">Срочна</option>
-                <option value="Годишна">Годишна</option>
+              <Select required name="type" defaultValue="Текуща оценка">
+                <option value="Текуща оценка">Текуща оценка</option>
+                <option value="Срочна оценка">Срочна оценка</option>
+                <option value="Годишна оценка">Годишна оценка</option>
+              </Select>
+            </div>
+            <div className="space-y-2 col-span-2">
+              <label className="text-sm font-semibold text-slate-700">Срок</label>
+              <Select required name="term" defaultValue="1 срок">
+                <option value="1 срок">1 срок</option>
+                <option value="2 срок">2 срок</option>
               </Select>
             </div>
             <div className="space-y-2 col-span-2">
               <label className="text-sm font-semibold text-slate-700">Вид на изпитването</label>
-              <Select required name="evaluationType">
+              <Select required name="evaluationKind" defaultValue="Устно изпитване">
                 <option value="Устно изпитване">Устно изпитване</option>
                 <option value="Контролно">Контролно</option>
-                <option value="Домашно">Домашно</option>
+                <option value="Входно ниво">Входно ниво</option>
+                <option value="Писмено изпитване">Писмено изпитване</option>
+                <option value="Смарт тест">Смарт тест</option>
+                <option value="Домашна работа">Домашна работа</option>
+                <option value="Домашна работа">Домашна работа</option>
                 <option value="Проект">Проект</option>
                 <option value="Тест">Тест</option>
                 <option value="Практическа задача">Практическа задача</option>
@@ -354,7 +383,7 @@ export default function StudentProfile() {
             <label className="text-sm font-semibold text-slate-700">Предмет</label>
             <Select required name="subjectId">
               <option value="">Изберете предмет...</option>
-              {subjects?.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+              {visibleSubjects.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
             </Select>
           </div>
           <div className="space-y-2">
@@ -383,16 +412,23 @@ export default function StudentProfile() {
             <label className="text-sm font-semibold text-slate-700">Предмет</label>
             <Select required name="subjectId">
               <option value="">Изберете предмет...</option>
-              {subjects?.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+              {visibleSubjects.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
             </Select>
           </div>
           <div className="space-y-2">
             <label className="text-sm font-semibold text-slate-700">Текст на забележката</label>
             <Textarea required name="content" placeholder="Опишете ситуацията..." className="min-h-[120px]" />
           </div>
+            <div className="space-y-2">
+              <label className="text-sm font-semibold text-slate-700">Вид отзив</label>
+              <Select required name="kind" defaultValue="remark">
+                <option value="remark">Забележка</option>
+                <option value="praise">Похвала</option>
+              </Select>
+            </div>
           <div className="flex justify-end gap-3 pt-4 border-t border-slate-100">
             <Button variant="ghost" type="button" onClick={() => setIsRemarkOpen(false)}>Отказ</Button>
-            <Button type="submit" isLoading={createRemark.isPending}>Запази забележка</Button>
+            <Button type="submit" isLoading={createRemark.isPending}>Запази отзив</Button>
           </div>
         </form>
       </Dialog>
