@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useLocation } from "wouter";
-import { LayoutDashboard, Calendar, Users, BookOpen, ChevronDown, ChevronRight, GraduationCap, ArrowUp } from "lucide-react";
+import { LayoutDashboard, Calendar, Users, BookOpen, ChevronDown, ChevronRight, GraduationCap, ArrowUp, Database } from "lucide-react";
 import { cn } from "@/components/ui/core";
 import { useClasses } from "@/hooks/use-classes";
 
@@ -37,6 +37,13 @@ export function AppSidebar({ onLinkClick }: AppSidebarProps) {
         icon={ArrowUp}
         label="Повиши клас"
         active={location === "/promote-classes"}
+        onLinkClick={onLinkClick}
+      />
+      <SidebarItem
+        href="/repair-subject-data"
+        icon={Database}
+        label="Възстанови данни"
+        active={location === "/repair-subject-data"}
         onLinkClick={onLinkClick}
       />
       <SidebarItem

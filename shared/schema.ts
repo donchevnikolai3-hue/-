@@ -64,10 +64,16 @@ export const tests = pgTable("tests", {
 export const themes = pgTable("themes", {
   id: serial("id").primaryKey(),
   classId: integer("class_id").notNull(),
-  subjectId: integer("subject_id").notNull().default(1),
+  subjectId: integer("subject_id").notNull(),
   title: text("title").notNull(),
   description: text("description"),
   date: timestamp("date").defaultNow(),
+});
+
+export const dataRepairs = pgTable("data_repairs", {
+  key: text("key").primaryKey(),
+  details: text("details").notNull(),
+  completedAt: timestamp("completed_at").notNull().defaultNow(),
 });
 
 export const schedule = pgTable("schedule", {

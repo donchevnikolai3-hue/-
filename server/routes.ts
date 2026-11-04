@@ -3,7 +3,24 @@ import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { api } from "@shared/routes";
 import { z } from "zod";
-import { eq } from "drizzle-orm";
+import { and, count, eq, inArray } from "drizzle-orm";
+
+const legacySubjectRepairKey = "legacy-subject-records-to-math";
+const expectedLegacySubjectCounts = {
+  grades: 97,
+  absences: 17,
+  remarks: 17,
+  themes: 92,
+};
+
+function parseRepairDetails(details?: string | null) {
+  if (!details) return null;
+  try {
+    return JSON.parse(details);
+  } catch {
+    return null;
+  }
+}
 
 async function seedDatabase() {
   const { db } = await import('./db');
@@ -218,6 +235,139 @@ export async function registerRoutes(
   app.get(api.subjects.list.path, async (req, res) => {
     const data = await storage.getSubjects();
     res.json(data);
+  });
+
+  app.get("/api/admin/legacy-subject-repair", async (_req, res) => {
+    try {
+      const { db } = await import("./db");
+      const schema = await import("@shared/schema");
+      const [subjectRows, repairRows] = await Promise.all([
+        db.select().from(schema.subjects),
+        db.select().from(schema.dataRepairs).where(eq(schema.dataRepairs.key, legacySubjectRepairKey)).limit(1),
+      ]);
+      const subjectIdByName = new Map(
+        subjectRows.map((subject) => [subject.name.trim().toLocaleLowerCase("bg-BG"), subject.id]),
+      );
+      const sourceSubjectId = subjectIdByName.get("български език и литература");
+      const targetSubjectId = subjectIdByName.get("математика");
+      if (sourceSubjectId === undefined || targetSubjectId === undefined) {
+        return res.status(503).json({ message: "Не са намерени предметите за поправката." });
+      }
+
+      const [gradeRows, absenceRows, remarkRows, themeRows] = await Promise.all([
+        db.select({ total: count() }).from(schema.grades).where(eq(schema.grades.subjectId, sourceSubjectId)),
+        db.select({ total: count() }).from(schema.absences).where(eq(schema.absences.subjectId, sourceSubjectId)),
+        db.select({ total: count() }).from(schema.remarks).where(eq(schema.remarks.subjectId, sourceSubjectId)),
+        db.select({ total: count() }).from(schema.themes).where(eq(schema.themes.subjectId, sourceSubjectId)),
+      ]);
+      const repair = repairRows[0];
+      res.json({
+        isProduction: process.env.NODE_ENV === "production",
+        completed: Boolean(repair),
+        completedAt: repair?.completedAt ?? null,
+        movedCounts: parseRepairDetails(repair?.details),
+        pendingCounts: {
+          grades: Number(gradeRows[0]?.total ?? 0),
+          absences: Number(absenceRows[0]?.total ?? 0),
+          remarks: Number(remarkRows[0]?.total ?? 0),
+          themes: Number(themeRows[0]?.total ?? 0),
+        },
+        expectedCounts: expectedLegacySubjectCounts,
+      });
+    } catch (error) {
+      console.error("Could not inspect legacy subject repair:", error);
+      res.status(500).json({ message: "Не успях да проверя записите за поправка." });
+    }
+  });
+
+  app.post("/api/admin/legacy-subject-repair", async (req, res) => {
+    if (process.env.NODE_ENV !== "production") {
+      return res.status(403).json({ message: "Поправката може да се изпълни само в публикуваното приложение." });
+    }
+    const confirmation = z.object({
+      confirmation: z.literal("MOVE_LEGACY_RECORDS_TO_MATH"),
+    }).safeParse(req.body);
+    if (!confirmation.success) {
+      return res.status(400).json({ message: "Липсва потвърждение за поправката." });
+    }
+
+    try {
+      const { db } = await import("./db");
+      const schema = await import("@shared/schema");
+      const result = await db.transaction(async (tx) => {
+        const subjectRows = await tx.select().from(schema.subjects);
+        const subjectIdByName = new Map(
+          subjectRows.map((subject) => [subject.name.trim().toLocaleLowerCase("bg-BG"), subject.id]),
+        );
+        const sourceSubjectId = subjectIdByName.get("български език и литература");
+        const targetSubjectId = subjectIdByName.get("математика");
+        if (sourceSubjectId === undefined || targetSubjectId === undefined || sourceSubjectId === targetSubjectId) {
+          throw new Error("Не са намерени правилните предмети за поправката.");
+        }
+
+        const [claim] = await tx.insert(schema.dataRepairs)
+          .values({ key: legacySubjectRepairKey, details: "in-progress" })
+          .onConflictDoNothing()
+          .returning({ key: schema.dataRepairs.key });
+        if (!claim) return { alreadyCompleted: true as const };
+
+        const [gradeRows, absenceRows, remarkRows, themeRows] = await Promise.all([
+          tx.select({ id: schema.grades.id }).from(schema.grades).where(eq(schema.grades.subjectId, sourceSubjectId)),
+          tx.select({ id: schema.absences.id }).from(schema.absences).where(eq(schema.absences.subjectId, sourceSubjectId)),
+          tx.select({ id: schema.remarks.id }).from(schema.remarks).where(eq(schema.remarks.subjectId, sourceSubjectId)),
+          tx.select({ id: schema.themes.id }).from(schema.themes).where(eq(schema.themes.subjectId, sourceSubjectId)),
+        ]);
+        const currentCounts = {
+          grades: gradeRows.length,
+          absences: absenceRows.length,
+          remarks: remarkRows.length,
+          themes: themeRows.length,
+        };
+        if (JSON.stringify(currentCounts) !== JSON.stringify(expectedLegacySubjectCounts)) {
+          throw new Error("Броят на записите вече е различен от проверения. Поправката е спряна, за да не засегне нови данни.");
+        }
+
+        const movedCounts = {
+          grades: (await tx.update(schema.grades).set({ subjectId: targetSubjectId })
+            .where(and(
+              eq(schema.grades.subjectId, sourceSubjectId),
+              inArray(schema.grades.id, gradeRows.map((row) => row.id)),
+            )).returning({ id: schema.grades.id })).length,
+          absences: (await tx.update(schema.absences).set({ subjectId: targetSubjectId })
+            .where(and(
+              eq(schema.absences.subjectId, sourceSubjectId),
+              inArray(schema.absences.id, absenceRows.map((row) => row.id)),
+            )).returning({ id: schema.absences.id })).length,
+          remarks: (await tx.update(schema.remarks).set({ subjectId: targetSubjectId })
+            .where(and(
+              eq(schema.remarks.subjectId, sourceSubjectId),
+              inArray(schema.remarks.id, remarkRows.map((row) => row.id)),
+            )).returning({ id: schema.remarks.id })).length,
+          themes: (await tx.update(schema.themes).set({ subjectId: targetSubjectId })
+            .where(and(
+              eq(schema.themes.subjectId, sourceSubjectId),
+              inArray(schema.themes.id, themeRows.map((row) => row.id)),
+            )).returning({ id: schema.themes.id })).length,
+        };
+        if (JSON.stringify(movedCounts) !== JSON.stringify(expectedLegacySubjectCounts)) {
+          throw new Error("Част от записите се промени по време на поправката. Всички промени бяха отменени.");
+        }
+        await tx.update(schema.dataRepairs)
+          .set({ details: JSON.stringify(movedCounts) })
+          .where(eq(schema.dataRepairs.key, legacySubjectRepairKey));
+        return { alreadyCompleted: false as const, movedCounts };
+      });
+
+      if (result.alreadyCompleted) {
+        return res.status(409).json({ message: "Поправката вече е изпълнена и не може да се повтори." });
+      }
+      res.json({ success: true, movedCounts: result.movedCounts });
+    } catch (error) {
+      console.error("Could not repair legacy subject records:", error);
+      res.status(409).json({
+        message: error instanceof Error ? error.message : "Поправката не беше изпълнена.",
+      });
+    }
   });
 
   // Grades
